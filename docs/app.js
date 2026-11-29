@@ -2,12 +2,15 @@
 const Edge=(()=>{
 const REPO='sabeer4031/edgestack-live-dashboard';
 const FILES={today:'today.enc.json',overall:'overall.enc.json',trades:'trades.enc.json'};
+/* 30 Nov 2026 (user): every strategy row is grouped by its OWN leg type into these sections (field `sect`, from strategy_types.classify_sections). MCX is its own table. */
 const TYPES=[
-  {id:'buy',label:'Intraday buying',short:'Buying',color:'var(--t-buy)',help:'Long futures or bought calls / puts, flat the same day'},
-  {id:'sell',label:'Intraday selling (short futures)',short:'Short futures',color:'var(--t-sell)',help:'Short futures only, flat the same day (option selling has its own section)'},
-  {id:'both',label:'Intraday futures long + short',short:'Futures long + short',color:'var(--t-both)',help:'Futures bought on some days and shorted on others, flat the same day'},
-  {id:'swing',label:'Swing / multi-day',short:'Swing',color:'var(--t-swing)',help:'Held overnight or for days'},
-  {id:'opt_sell',label:'Option selling',short:'Option selling',color:'var(--t-osell)',help:'Sells calls / puts (strangles, straddles; the wings version also buys far-away hedge options). Loss is not capped by the premium. Some hold overnight to their planned exit'}];   /* 29 Nov 2026 (user): option selling in its own section */
+  {id:'buy_opt',label:'Intraday: option buying',short:'Option buying',color:'var(--t-buy)',help:'Bought calls / puts on indices or stocks, opened and closed the same day. The most a trade can lose is the premium paid'},
+  {id:'fut_long',label:'Intraday: futures long',short:'Futures long',color:'var(--t-long)',help:'Futures bought only, flat the same day'},
+  {id:'fut_short',label:'Intraday: futures short',short:'Futures short',color:'var(--t-sell)',help:'Futures sold short only, flat the same day (option selling has its own section)'},
+  {id:'fut_both',label:'Intraday: futures long + short',short:'Futures long + short',color:'var(--t-both)',help:'Engines that trade futures in both directions (long on some signals, short on others), flat the same day'},
+  {id:'swing_fut',label:'Swing: futures',short:'Swing futures',color:'var(--t-swing)',help:'Futures (or the share basket) held overnight or for days: BTST, momentum, turn-of-month, loser-rebound, RSI / golden-cross swing'},
+  {id:'swing_opt',label:'Swing: option buying',short:'Swing options',color:'var(--t-swopt)',help:'Bought calls / puts held overnight or for days, including the _CALLS twins of the swing futures engines'},
+  {id:'opt_sell',label:'Option selling',short:'Option selling',color:'var(--t-osell)',help:'Sells calls / puts (strangles, straddles; the wings version also buys far-away hedge options). Loss is not capped by the premium. Some hold overnight to their planned exit'}];
 const TYPE=Object.fromEntries(TYPES.map(t=>[t.id,t]));
 const $=(s,r=document)=>r.querySelector(s);
 const NF=new Intl.NumberFormat('en-IN');
@@ -34,6 +37,7 @@ function shell(on){
   $('#th').onclick=()=>{const cur=document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');const nx=cur==='dark'?'light':'dark';document.documentElement.dataset.theme=nx;store.set('edge_theme',nx)};
   const t=store.get('edge_theme');if(t)document.documentElement.dataset.theme=t;
   setInterval(tickStatus,1000);
+  const hh=()=>{const h=$('.top');if(h)document.documentElement.style.setProperty('--hh',h.offsetHeight+'px')};hh();addEventListener('resize',hh);setTimeout(hh,400);
 }
 function setStatus(txt,cls){const d=$('#dot');if(!d)return;d.className='dot '+(cls||'');$('#stxt').textContent=txt}
 function tickStatus(){if(lastOk==null||!$('#dot'))return;const s=Math.round((Date.now()-lastOk)/1000);setStatus((kind==='today'?(stale?'Last session':'Live'):'Updated')+' · '+asofTxt+' · '+(s<90?s+' s':Math.round(s/60)+' min')+' ago',stale||s>(kind==='today'?240:900)?'stale':'live')}
@@ -71,17 +75,35 @@ function boot(p){
 }
 
 /* ---------- shared components ---------- */
-function typeOf(s){return TYPE[s.stype]||TYPE.buy}
+const SECTMCX={id:'mcx',label:'MCX (commodity)',short:'MCX',color:'var(--t-mcx)',help:'Crude oil / natural gas paper strategies. Own table, not in the NSE totals'};
+const legacySect=s=>{const o=isOptName(s.strategy);return ({buy:o?'buy_opt':'fut_long',sell:'fut_short',both:'fut_both',swing:o?'swing_opt':'swing_fut',opt_sell:'opt_sell'})[s.stype]||'fut_long'};
+const sectOf=s=>isMcx(s)?'mcx':(TYPE[s.sect]?s.sect:legacySect(s));
+function typeOf(s){return TYPE[sectOf(s)]||SECTMCX}
 /* 28 Nov 2026 (user): MCX (commodity) strategies are never mixed into the NSE tables; they get their own table and totals. */
 const isMcx=s=>s.market==='MCX'||!!s._mcx||/ · MCX /.test(s.strategy||'');
 const MCXC='var(--t-mcx)';
 function mktLine(nse,mcx,f){f=f||(x=>rs(x,1));return `<span class="mkt"><span><i class="sd" style="background:var(--accent)"></i>NSE <b class="${tone(nse)}">${f(nse)}</b></span><span><i class="sd" style="background:${MCXC}"></i>MCX <b class="${tone(mcx)}">${f(mcx)}</b></span></span>`}
-function tpill(s){const t=typeOf(s);return `<span class="pill tpill" style="--tc:${t.color}">${esc(t.short)}</span>`}
+function tpill(s){const t=typeOf(s);return `<span class="pill tpill" style="--tc:${t.color}" title="${esc(t.label)}">${esc(t.short)}</span>`}
 function seg(el,opts,cur,cb){el.innerHTML=opts.map(o=>`<button data-v="${esc(o.v)}" class="${o.v===cur?'on':''}">${esc(o.t)}</button>`).join('');el.querySelectorAll('button').forEach(b=>b.onclick=()=>{cb(b.dataset.v);el.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))})}
 function tile(k,v,s,cls){return `<div class="tile"><div class="k">${k}</div><div class="v ${cls||''}">${v}</div><div class="s">${s||''}</div></div>`}
 let curType=store.get('edge_type')||'all';
-function typeOpts(counts){return [{v:'all',t:'All'+(counts?` · ${counts.all}`:'')},...TYPES.filter(t=>!counts||counts[t.id]).map(t=>({v:t.id,t:t.short+(counts?` · ${counts[t.id]}`:'')}))]}
+function typeOpts(counts){return [{v:'all',t:'All'+(counts?` · ${counts.all}`:'')},...TYPES.filter(t=>!counts||counts[t.id]).map(t=>({v:t.id,t:t.label+(counts?` · ${counts[t.id]}`:'')}))]}
 function setType(v,again){curType=v;store.set('edge_type',v);again()}
+
+
+/* 30 Nov 2026: section blocks (own table each, collapsible, state remembered), jump links, best / worst */
+const collSet=(()=>{try{return new Set(JSON.parse(store.get('edge_sect_collapsed')||'[]'))}catch(e){return new Set()}})();
+const ckey=id=>(page||'')+':'+id;
+function collToggle(id){const k=ckey(id);collSet.has(k)?collSet.delete(k):collSet.add(k);store.set('edge_sect_collapsed',JSON.stringify([...collSet]))}
+/* sect: {id,label,color,help,count text, stats html, body html} */
+function sectBlock(x){const c=collSet.has(ckey(x.id));
+  return `<section class="sect ${c?'closed':''}" id="sec-${x.id}" style="--tc:${x.color}"><button type="button" class="sh" data-sec="${x.id}" aria-expanded="${!c}"><span class="car">${c?'▸':'▾'}</span><span class="sn"><b>${esc(x.label)}</b><span class="cnt">${x.count}</span></span><span class="sst">${x.stats||''}</span></button>${c?'':`<div class="sb">${x.help?`<p class="sh-help">${esc(x.help)}</p>`:''}${x.body}</div>`}</section>`}
+function wireSect(root,again){root.querySelectorAll('.sh').forEach(b=>b.onclick=()=>{collToggle(b.dataset.sec);again()})}
+function jumpBar(items){return `<nav class="jump" aria-label="Jump to a section">${items.map(i=>`<a href="#sec-${i.id}" data-j="${i.id}" style="--tc:${i.color}"><i></i>${esc(i.label)}<b>${i.n}</b></a>`).join('')}</nav>`}
+function wireJump(again){document.querySelectorAll('.jump a').forEach(a=>a.onclick=e=>{e.preventDefault();const id=a.dataset.j;const go=()=>{const el=document.getElementById('sec-'+id);if(el)el.scrollIntoView({behavior:'smooth',block:'start'})};if(collSet.has(ckey(id))){collToggle(id);again();setTimeout(go,30)}else go()})}
+function bestWorst(rows,f){const R=rows.filter(r=>f(r)!=null);if(R.length<3)return {};const sorted=R.slice().sort((a,b)=>f(b)-f(a));const b=sorted[0],w=sorted[sorted.length-1];return {best:f(b)>0?b:null,worst:f(w)<0?w:null}}
+const bwTag=(s,bw)=>bw.best===s?' <span class="pill good" title="Best in this section">best</span>':bw.worst===s?' <span class="pill bad" title="Worst in this section">worst</span>':'';
+const waitLine=(L,lab)=>L.length?`<div class="wait"><span class="faint">${lab} (${L.length}):</span> ${L.map(s=>`<span class="wn">${esc(s.s||s.strategy)}${s.status?` <small>${esc(String(s.status).replace(/^waiting: /,'').replace(/^running.*/,''))}</small>`:''}</span>`).join(' ')}</div>`:''
 
 function chart(series,opt={}){   // series: [[date,day,cum]]
   if(!series||series.length<2)return '<div class="empty">Not enough sessions yet for a chart.</div>';
@@ -166,56 +188,63 @@ function snapsBlock(T){const sn=T.snaps||{},ks=Object.keys(sn).sort();if(!ks.len
   return `<h2>Through the day <span class="aside">saved at 09:30, 12:00 and 15:00 IST</span></h2><div class="tw"><table><thead><tr><th class="l">Time</th><th>Closed</th><th>Open</th><th>Booked</th><th>Open P&amp;L</th><th>Day so far</th></tr></thead><tbody>${ks.map(k=>{const v=sn[k];return `<tr class="row"><td class="l">${k} IST</td><td>${v.closed}</td><td>${v.open}</td><td class="${tone(v.net)}">${rs(v.net,1)}</td><td class="${tone(v.unreal)}">${rs(v.unreal,1)}</td><td class="${tone(v.net+v.unreal)}" style="font-weight:650">${rs(v.net+v.unreal,1)}</td></tr>`}).join('')}</tbody></table></div>`}
 function noTrade(T,S){const have=new Set(S.map(s=>s.strategy.split(' · ')[0].toUpperCase()));const ks=Object.keys(T.skips||{}).filter(k=>!have.has(k));if(!ks.length)return '';
   return `<h2>Why no trade <span class="aside">strategies that logged a skip and have no position today</span></h2><div class="card pad">${ks.map(k=>`<div class="dh">${esc(k)}</div><ul class="sk">${T.skips[k].map(r=>`<li>${esc(r.msg)}${r.n>1?` <span class="faint">×${r.n}</span>`:''}</li>`).join('')}</ul>`).join('')}<div class="dn" style="margin-top:8px">Only engines that print a skip line to their log appear here; a strategy that is silent simply had no signal.</div></div>`}
+const stat=(l,v,c)=>`<span class="k"><em>${l}</em><b class="${c||''}">${v}</b></span>`;
 function renderToday(T){
   const SA=(T.strategies||[]).map(s=>({...s,day:s.net+(s.marked?s.unreal:0)})),S=SA.filter(s=>!isMcx(s)),SM=SA.filter(isMcx);
   const mcxSet=new Set(SM.map(s=>s.strategy)),trIsMcx=t=>t.market==='MCX'||mcxSet.has(t.strategy);
   const nseDay=S.reduce((a,s)=>a+s.day,0),mcxDay=SM.reduce((a,s)=>a+s.day,0);
   const IST=new Date(Date.now()+ (new Date().getTimezoneOffset()+330)*60000),todayIso=IST.toISOString().slice(0,10);
   stale=T.date!==todayIso;asofTxt=`${T.date.slice(5)} ${T.asof.slice(0,5)} IST`;
-  const counts={all:S.length};TYPES.forEach(t=>counts[t.id]=S.filter(s=>s.stype===t.id).length);
+  const idle=(T.idle||[]).map(x=>({...x,sect:TYPE[x.sect]?x.sect:'fut_long'}));
+  const secRows=id=>S.filter(s=>sectOf(s)===id),secIdle=id=>idle.filter(x=>x.sect===id);
+  const counts={all:S.length+idle.length};TYPES.forEach(t=>counts[t.id]=secRows(t.id).length+secIdle(t.id).length);
   if(curType!=='all'&&!counts[curType])curType='all';
   const dayTot=T.net+(T.marked?T.unreal:0),dt=new Date(T.date+'T00:00:00');
-  const groups=TYPES.map(t=>{const rows=S.filter(s=>s.stype===t.id);return {t,rows,day:rows.reduce((a,s)=>a+s.day,0),cap:rows.reduce((a,s)=>a+(s.capital||0),0),n:rows.length,closed:rows.reduce((a,s)=>a+s.closed,0),open:rows.reduce((a,s)=>a+(s.open||[]).length,0)}}).filter(g=>g.n);
-  $('#main').innerHTML=`${feedBanner(T,S,stale)}
+  const sum=(R,f)=>R.reduce((a,s)=>a+(f(s)||0),0);
+  const groups=TYPES.map(t=>{const rows=secRows(t.id);return {t,rows,idle:secIdle(t.id).length,day:sum(rows,s=>s.day),cap:sum(rows,s=>s.capital),closed:sum(rows,s=>s.closed),open:sum(rows,s=>(s.open||[]).length)}}).filter(g=>g.rows.length||g.idle);
+  const jump=[...groups.map(g=>({id:g.t.id,label:g.t.label,color:g.t.color,n:g.rows.length+g.idle})),{id:'mcx',label:'MCX',color:MCXC,n:SM.length},{id:'trades',label:'Trades today',color:'var(--accent)',n:(T.trades||[]).length}];
+  $('#main').innerHTML=`${jumpBar(jump)}${feedBanner(T,S,stale)}
   <div class="hero"><div><div class="lbl">${esc(dt.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}))}${stale?' · last session':''}</div><div class="big ${tone(dayTot)}">${rs(dayTot,1)}</div><div class="muted" style="margin-top:4px">Day so far: booked + open positions at live prices</div>${mktLine(nseDay,mcxDay)}</div>
    <div class="side"><div><span class="lbl">Booked</span><b class="${tone(T.net)}">${rs(T.net,1)}</b></div><div><span class="lbl">Open, priced</span><b class="${tone(T.unreal)}">${T.marked?rs(T.unreal,1):'n/a'}</b></div><div><span class="lbl">Charges</span><b>${rs(T.costs)}</b></div></div></div>
-  <div class="tiles">${tile('Closed positions',NF.format(T.closed),`${SA.filter(s=>s.closed).length} strategies traded (NSE + MCX)`)}${tile('Open positions',NF.format(T.open_total),T.open_total?`${T.marked} of ${T.open_total} priced${S.reduce((a,s)=>a+(s.open||[]).filter(p=>p.price_state==='last').length,0)?' · some at last price':''}`:'none open')}${tile('Capital behind today',cap(T.capital_total),'sum of each strategy’s own need; they rarely peak together')}${tile('Strategies active',NF.format(SA.length),groups.map(g=>g.t.short+' '+g.n).join(' · ')+(SM.length?' · MCX '+SM.length:''))}</div>
+  <div class="tiles">${tile('Closed positions',NF.format(T.closed),`${SA.filter(s=>s.closed).length} strategies traded (NSE + MCX)`)}${tile('Open positions',NF.format(T.open_total),T.open_total?`${T.marked} of ${T.open_total} priced${S.reduce((a,s)=>a+(s.open||[]).filter(p=>p.price_state==='last').length,0)?' · some at last price':''}`:'none open')}${tile('Capital behind today',cap(T.capital_total),'sum of each strategy’s own need; they rarely peak together')}${tile('Strategies active today',NF.format(SA.length),groups.filter(g=>g.rows.length).map(g=>g.t.short+' '+g.rows.length).join(' · ')+(SM.length?' · MCX '+SM.length:''))}</div>
   ${riskPanel(SA,T)}
   ${snapsBlock(T)}
-  <h2>By strategy type <span class="aside">click a card to filter</span></h2>
-  <div class="types">${groups.map(g=>`<button class="tcard ${curType===g.t.id?'on':''}" data-t="${g.t.id}" style="--tc:${g.t.color}"><div class="n">${esc(g.t.label)}<small>${g.n} strateg${g.n>1?'ies':'y'}</small></div><div class="pl ${tone(g.day)}">${rs(g.day,1)}</div><div class="meta">${g.closed} closed · ${g.open} open · capital ${cap(g.cap)}</div></button>`).join('')}</div>
+  <h2>By section <span class="aside">click a card to show only that section</span></h2>
+  <div class="types">${groups.map(g=>`<button class="tcard ${curType===g.t.id?'on':''}" data-t="${g.t.id}" style="--tc:${g.t.color}"><div class="n">${esc(g.t.label)}<small>${g.rows.length} traded · ${g.idle} idle</small></div><div class="pl ${tone(g.day)}">${rs(g.day,1)}</div><div class="meta">${g.closed} closed · ${g.open} open · capital ${cap(g.cap)}</div></button>`).join('')}</div>
   <div class="tools"><div class="seg" id="seg"></div><input id="q" type="search" placeholder="Search strategy…" aria-label="Search strategy"><span class="grow"></span><span class="muted" style="font-size:12px">click a row for its positions</span></div>
-  <div class="tw"><table id="tbl"></table></div>
-  <h2>Trades today <span class="aside">NSE · ${(T.trades||[]).filter(t=>!trIsMcx(t)).length} closed</span></h2><div class="tw" id="trades"></div>
+  <div id="secs"></div>
+  <div id="sec-trades" class="anchor"></div><h2>NSE trades today <span class="aside">${(T.trades||[]).filter(t=>!trIsMcx(t)).length} closed</span></h2><div class="tw" id="trades"></div>
   ${noTrade(T,SA)}
-  <h2 class="mcxh"><span class="sd" style="width:10px;height:10px;border-radius:3px;background:${MCXC};display:inline-block"></span>MCX (commodity) strategies <span class="aside">own table, not in the NSE totals above · click a row for its positions</span></h2>
-  <div class="tw"><table id="mtbl"></table></div>
-  <h3 class="sub3">MCX trades today <span class="aside">${(T.trades||[]).filter(trIsMcx).length} closed</span></h3><div class="tw" id="mtrades"></div>
-  ${(T.mcx_notes||[]).length?`<p class="note"><b>MCX:</b> live only from 15:46 IST (the MCX price feed starts 15:45). ${T.mcx_notes.map(esc).join(' ')}</p>`:''}
-  <p class="note">${esc(T.note||'')} Strategy type is worked out from the ledger: <b>swing</b> = held past the day it opened; <b>selling</b> = short futures only; <b>option selling</b> = strategies that sell calls / puts (own section, also when held overnight); <b>buying</b> = long futures or bought calls / puts; <b>futures long + short</b> = futures on both sides. Each variation (index, futures leg, options leg) is its own row. Capital = margin estimate plus a safety cushion (“est.” = from the backtest because the strategy has no paper trades yet).</p>`;
-  const draw=()=>{const q=($('#q').value||'').toLowerCase().replace(/[_\s]+/g,' ');
-    const rows=S.filter(s=>(curType==='all'||s.stype===curType)&&(!q||s.strategy.toLowerCase().replace(/_/g,' ').includes(q)));
-    const mx=Math.max(1,...rows.map(s=>Math.abs(s.day)));let h='';
-    TYPES.forEach(t=>{const rs_=rows.filter(s=>s.stype===t.id).sort((a,b)=>b.day-a.day);if(!rs_.length)return;
-      const sub=rs_.reduce((a,s)=>a+s.day,0);
-      h+=`<tr class="grp"><td class="l" colspan="2"><span class="gl"><span class="sd" style="width:9px;height:9px;border-radius:3px;background:${t.color}"></span>${esc(t.label)} <span class="muted" style="font-weight:450">${rs_.length}</span></span></td><td></td><td></td><td></td><td></td><td class="${tone(sub)}">${rs(sub,1)}</td></tr>`;
-      rs_.forEach(s=>{h+=tRow(s,t.color,mx)})});
-    const tot=rows.reduce((a,s)=>a+s.day,0);
-    $('#tbl').innerHTML=THEAD+`<tbody>${h||'<tr><td class="l" colspan="7"><div class="empty">No strategies match.</div></td></tr>'}</tbody>`+(rows.length?`<tfoot><tr class="tot"><td class="l">NSE total</td><td></td><td>${rows.reduce((a,s)=>a+s.closed,0)}</td><td class="${tone(rows.reduce((a,s)=>a+s.net,0))}">${rs(rows.reduce((a,s)=>a+s.net,0),1)}</td><td>${rows.reduce((a,s)=>a+(s.open||[]).length,0)}</td><td></td><td class="${tone(tot)}">${rs(tot,1)}</td></tr></tfoot>`:'');
-    const mm=SM.slice().sort((a,b)=>b.day-a.day),mmx=Math.max(1,...mm.map(s=>Math.abs(s.day)));
-    $('#mtbl').innerHTML=THEAD+`<tbody>${mm.map(s=>tRow(s,MCXC,mmx)).join('')||'<tr><td class="l" colspan="7"><div class="empty">No MCX positions or trades today.</div></td></tr>'}</tbody><tfoot><tr class="tot"><td class="l">MCX total</td><td></td><td>${mm.reduce((a,s)=>a+s.closed,0)}</td><td class="${tone(mm.reduce((a,s)=>a+s.net,0))}">${rs(mm.reduce((a,s)=>a+s.net,0),1)}</td><td>${mm.reduce((a,s)=>a+(s.open||[]).length,0)}</td><td></td><td class="${tone(mcxDay)}">${rs(mcxDay,1)}</td></tr></tfoot>`;
-    document.querySelectorAll('#tbl tr.xrow,#mtbl tr.xrow').forEach(r=>r.onclick=()=>{const k=r.dataset.s;openSet.has(k)?openSet.delete(k):openSet.add(k);draw()})};
+  <p class="note">${esc(T.note||'')} Every strategy row is placed in one section by what it actually trades: <b>option buying</b> = bought calls / puts; <b>futures long / short / long + short</b> = futures by direction; <b>swing</b> = held past the day it opened (futures or bought options); <b>option selling</b> = sold calls / puts (also when held overnight); <b>MCX</b> = commodities, own table. Each variation (index, futures leg, options leg) is its own row. The section subtotals add up to the NSE total. Capital = margin estimate plus a safety cushion (“est.” = from the backtest because the strategy has no paper trades yet).</p>`;
   const THEAD='<thead><tr><th class="l">Strategy</th><th>Capital</th><th>Closed</th><th>Booked</th><th>Open</th><th>Open P&amp;L</th><th>Day so far</th></tr></thead>';
-  const tRow=(s,col,mx)=>{const o=(s.open||[]).length,isOpen=openSet.has(s.strategy),hasD=o||s.closed||(s.notes||[]).length;return `<tr class="row ${hasD?'xrow':''} ${isOpen?'isopen':''}" data-s="${esc(s.strategy)}"><td class="l"><div class="sname" style="--tc:${col}"><span class="caret">${hasD?(isOpen?'▾':'▸'):''}</span><span class="sd"></span><span>${esc(s.strategy)}</span></div></td>
+  const tRow=(s,col,mx,bw)=>{const o=(s.open||[]).length,isOpen=openSet.has(s.strategy),hasD=o||s.closed||(s.notes||[]).length;return `<tr class="row ${hasD?'xrow':''} ${isOpen?'isopen':''}" data-s="${esc(s.strategy)}"><td class="l"><div class="sname" style="--tc:${col}"><span class="caret">${hasD?(isOpen?'▾':'▸'):''}</span><span class="sd"></span><span>${esc(s.strategy)}${bwTag(s,bw||{})}</span></div></td>
        <td>${s.capital?cap(s.capital)+(s.capital_basis==='estimate'?' <span class="faint">est.</span>':''):'–'}</td><td>${s.closed||'–'}</td><td class="${tone(s.net)}">${s.closed?rs(s.net,1):'–'}</td>
        <td>${o||'–'}</td><td>${openPnl(s)}</td>
        <td class="${tone(s.day)}" style="font-weight:650">${(s.closed||s.marked)?rs(s.day,1):'–'}<i class="bar" style="width:${Math.abs(s.day)/mx*70}px;background:var(--${s.day>=0?'good':'bad'});opacity:.7"></i></td></tr>`+(isOpen&&hasD?`<tr class="det"><td colspan="7" class="l">${detail(s,T)}</td></tr>`:'')};
-  seg($('#seg'),typeOpts(counts),curType,v=>{curType=v;store.set('edge_type',v);draw();document.querySelectorAll('.tcard').forEach(c=>c.classList.toggle('on',c.dataset.t===v))});
-  document.querySelectorAll('.tcard').forEach(c=>c.onclick=()=>{const v=curType===c.dataset.t?'all':c.dataset.t;curType=v;store.set('edge_type',v);document.querySelectorAll('.tcard').forEach(x=>x.classList.toggle('on',x.dataset.t===v));seg($('#seg'),typeOpts(counts),v,x=>{curType=x;store.set('edge_type',x);draw();document.querySelectorAll('.tcard').forEach(y=>y.classList.toggle('on',y.dataset.t===x))});draw()});
-  $('#q').oninput=draw;draw();
+  const tfoot=(lbl,R)=>`<tfoot><tr class="tot"><td class="l">${lbl}</td><td></td><td>${sum(R,s=>s.closed)}</td><td class="${tone(sum(R,s=>s.net))}">${rs(sum(R,s=>s.net),1)}</td><td>${sum(R,s=>(s.open||[]).length)}</td><td></td><td class="${tone(sum(R,s=>s.day))}">${rs(sum(R,s=>s.day),1)}</td></tr></tfoot>`;
+  const tbl=(R,col,empty,foot)=>{const mx=Math.max(1,...R.map(s=>Math.abs(s.day))),bw=bestWorst(R,s=>(s.closed||s.marked)?s.day:null);return R.length?`<div class="tw">${'<table>'+THEAD}<tbody>${R.map(s=>tRow(s,col,mx,bw)).join('')}</tbody>${tfoot(foot,R)}</table></div>`:`<div class="empty sm">${empty}</div>`};
+  const head=(R,part)=>{const cl=sum(R,s=>s.closed),w=sum(R,s=>s.wins);return stat('closed',cl)+stat('open',sum(R,s=>(s.open||[]).length))+stat('booked',rs(sum(R,s=>s.net),1),tone(sum(R,s=>s.net)))+stat('win rate',cl?pct(100*w/cl,0):'–')+stat('charges',rs(sum(R,s=>s.costs)))+stat('day so far',rs(sum(R,s=>s.day),1),tone(sum(R,s=>s.day)))+`<span class="part">${part}</span>`};
+  const trT=(tr,col)=>tr.length?`<table><thead><tr><th class="l">Strategy</th><th class="l">Instrument</th><th class="l">Side</th><th>In</th><th>Out</th><th>Entry → exit</th><th>Stop (SL)</th><th class="l">Why</th><th>Net</th></tr></thead><tbody>${tr.map(t=>`<tr class="row"><td class="l"><div class="sname" style="--tc:${col||(tm[t.strategy]?typeOf(tm[t.strategy]):TYPE.buy_opt).color}"><span class="sd"></span>${esc(t.strategy)}</div></td><td class="l">${esc(t.label&&t.label!=='MCX future'?t.label:(t.instrument||'')+(t.label==='MCX future'?' future':''))}</td><td class="l"><span class="pill ${t.side==='LONG'?'accent':'warn'}">${esc(t.side)}</span></td><td>${esc(t.entry_time)}</td><td>${esc(t.exit_time)}</td><td>${t.entry==null?'–':NF.format(Math.round(t.entry*100)/100)} → ${t.exit==null?'–':NF.format(Math.round(t.exit*100)/100)}</td><td>${slTxt(t)}</td><td class="l muted">${esc(t.reason||'')}</td><td class="${tone(t.net)}">${rs(t.net,1)}</td></tr>`).join('')}</tbody></table>`:'<div class="empty sm">No closed trades yet.</div>';
   const tm=Object.fromEntries(SA.map(s=>[s.strategy,s]));
-  const trT=(tr,col)=>tr.length?`<table><thead><tr><th class="l">Strategy</th><th class="l">Instrument</th><th class="l">Side</th><th>In</th><th>Out</th><th>Entry → exit</th><th>Stop (SL)</th><th class="l">Why</th><th>Net</th></tr></thead><tbody>${tr.map(t=>`<tr class="row"><td class="l"><div class="sname" style="--tc:${col||(tm[t.strategy]?typeOf(tm[t.strategy]):TYPE.buy).color}"><span class="sd"></span>${esc(t.strategy)}</div></td><td class="l">${esc(t.label&&t.label!=='MCX future'?t.label:(t.instrument||'')+(t.label==='MCX future'?' future':''))}</td><td class="l"><span class="pill ${t.side==='LONG'?'accent':'warn'}">${esc(t.side)}</span></td><td>${esc(t.entry_time)}</td><td>${esc(t.exit_time)}</td><td>${t.entry==null?'–':NF.format(Math.round(t.entry*100)/100)} → ${t.exit==null?'–':NF.format(Math.round(t.exit*100)/100)}</td><td>${slTxt(t)}</td><td class="l muted">${esc(t.reason||'')}</td><td class="${tone(t.net)}">${rs(t.net,1)}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">No closed trades yet.</div>';
-  $('#trades').innerHTML=trT((T.trades||[]).filter(t=>!trIsMcx(t)));$('#mtrades').innerHTML=trT((T.trades||[]).filter(trIsMcx),MCXC);
+  const draw=()=>{const q=($('#q').value||'').toLowerCase().replace(/[_\s]+/g,' '),hit=n=>!q||n.toLowerCase().replace(/_/g,' ').includes(q);
+    let all=[],h='';
+    TYPES.forEach(t=>{if(curType!=='all'&&curType!==t.id)return;const R=secRows(t.id).filter(s=>hit(s.strategy)).sort((a,b)=>b.day-a.day),I=secIdle(t.id).filter(x=>hit(x.s));
+      if(!R.length&&!I.length&&(q||!counts[t.id]))return;all=all.concat(R);
+      const wt=I.filter(x=>x.w),qt=I.filter(x=>!x.w);
+      h+=sectBlock({id:t.id,label:t.label,color:t.color,help:t.help,count:`${R.length} traded today · ${wt.length} waiting · ${qt.length} quiet`,stats:head(R,'part of the NSE total'),
+        body:tbl(R,t.color,'No trades or open positions in this section today.',t.short+' subtotal')+waitLine(wt,'Waiting, no trade yet')+waitLine(qt,'No trade today')})});
+    const totRow=all.length?`<div class="tw nsetot"><table>${THEAD}${tfoot((curType==='all'?'NSE total':'Shown total')+' (sum of the sections)',all)}</table></div>`:'';
+    const mm=SM.filter(s=>hit(s.strategy)).sort((a,b)=>b.day-a.day);
+    const mh=curType==='all'?sectBlock({id:'mcx',label:SECTMCX.label+' strategies',color:MCXC,help:'Crude oil / natural gas paper strategies. Own table, not in the NSE totals above; live only from 15:46 IST.',count:`${mm.length} traded today`,stats:head(mm,'own total, not in the NSE total'),
+      body:tbl(mm,MCXC,'No MCX positions or trades today.','MCX total')+`<h3 class="sub3">MCX trades today <span class="aside">${(T.trades||[]).filter(trIsMcx).length} closed</span></h3><div class="tw">${trT((T.trades||[]).filter(trIsMcx),MCXC)}</div>`+((T.mcx_notes||[]).length?`<p class="note"><b>MCX:</b> ${T.mcx_notes.map(esc).join(' ')}</p>`:'')}):'';
+    $('#secs').innerHTML=(h||'<div class="empty">No strategies match.</div>')+totRow+mh;
+    $('#secs').querySelectorAll('tr.xrow').forEach(r=>r.onclick=()=>{const k=r.dataset.s;openSet.has(k)?openSet.delete(k):openSet.add(k);draw()});
+    wireSect($('#secs'),draw)};
+  const setCur=v=>{curType=v;store.set('edge_type',v);document.querySelectorAll('.tcard').forEach(c=>c.classList.toggle('on',c.dataset.t===v));seg($('#seg'),typeOpts(counts),v,x=>setCur(x));draw()};
+  seg($('#seg'),typeOpts(counts),curType,x=>setCur(x));
+  document.querySelectorAll('.tcard').forEach(c=>c.onclick=()=>setCur(curType===c.dataset.t?'all':c.dataset.t));
+  $('#q').oninput=draw;draw();wireJump(draw);
+  $('#trades').innerHTML=trT((T.trades||[]).filter(t=>!trIsMcx(t)));
 }
 
 /* ---------- OVERALL ---------- */
@@ -263,7 +292,7 @@ function trTable(host){
     host.querySelector('#trcsv').onclick=()=>{const q=v=>v==null?'':'"'+String(v).replace(/"/g,'""')+'"';const csv=[P.cols.join(',')].concat(rows.map(r=>r.map(q).join(','))).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='edgestack_trades.csv';document.body.appendChild(a);a.click();a.remove()};
   };
   const nM=all.filter(r=>mkt(r)==='MCX').length;
-  host.innerHTML=`<div class="tools"><select id="trm" aria-label="Market"><option value="all">NSE + MCX</option><option value="NSE">NSE only · ${NF.format(all.length-nM)}</option><option value="MCX">MCX (commodity) only · ${NF.format(nM)}</option></select><select id="trs"><option value="">All strategies</option>${strats.map(s=>`<option>${esc(s)}</option>`).join('')}</select><input id="trf" type="date" min="${mn}" max="${mx}" aria-label="From"><input id="trt" type="date" min="${mn}" max="${mx}" aria-label="To"><select id="trr"><option value="all">All results</option><option value="win">Winners</option><option value="loss">Losers</option></select><input id="trq" type="search" placeholder="Search instrument / reason…"><button class="ibtn wide" id="trcsv">Download CSV</button></div><div class="muted" id="trsum" style="margin:6px 2px"></div><div id="trcost" style="margin:0 2px 8px"></div><div class="tw"><table id="trtbl"></table></div><div class="pager" id="trpg"></div><p class="note" style="margin-top:0">Raw ledger rows: a strategy that adds in lots shows one row per lot, so counts can exceed the league table’s positions, and a few swing strategies differ from the league table (TOM_NIFTY, GAP_DOWN_LOWDELIVERY_BTST) because the league table settles swing positions its own way. Stopped / archived strategies are not listed. Net is after charges.</p>`;
+  host.innerHTML=`<div class="tools"><select id="trm" aria-label="Market"><option value="all">NSE + MCX</option><option value="NSE">NSE only · ${NF.format(all.length-nM)}</option><option value="MCX">MCX (commodity) only · ${NF.format(nM)}</option></select><select id="trs"><option value="">All strategies</option>${strats.map(s=>`<option>${esc(s)}</option>`).join('')}</select><input id="trf" type="date" min="${mn}" max="${mx}" aria-label="From"><input id="trt" type="date" min="${mn}" max="${mx}" aria-label="To"><select id="trr"><option value="all">All results</option><option value="win">Winners</option><option value="loss">Losers</option></select><input id="trq" type="search" placeholder="Search instrument / reason…"><button class="ibtn wide" id="trcsv">Download CSV</button></div><div class="muted" id="trsum" style="margin:6px 2px"></div><div id="trcost" style="margin:0 2px 8px"></div><div class="tw"><table id="trtbl"></table></div><div class="pager" id="trpg"></div><p class="note" style="margin-top:0">Raw ledger rows: a strategy that adds in lots shows one row per lot, so counts can exceed the strategy tables’ positions, and a few swing strategies differ from the strategy tables (TOM_NIFTY, GAP_DOWN_LOWDELIVERY_BTST) because the strategy tables settle swing positions its own way. Stopped / archived strategies are not listed. Net is after charges.</p>`;
   const bind=(id,k,ev='input')=>host.querySelector(id)[ev==='change'?'onchange':'oninput']=e=>{trF[k]=e.target.value;trF.pg=0;draw()};
   bind('#trm','m','change');bind('#trs','s','change');bind('#trf','from','change');bind('#trt','to','change');bind('#trr','res','change');bind('#trq','q');
   host.querySelector('#trm').value=trF.m;host.querySelector('#trs').value=trF.s;host.querySelector('#trr').value=trF.res;draw();
@@ -316,48 +345,55 @@ function renderOverall(O){
   const gw=SA.reduce((a,s)=>a+(s.win_pct||0)/100*s.positions*(s.avg_win||0),0),gl=SA.reduce((a,s)=>a+(1-(s.win_pct||0)/100)*s.positions*Math.abs(s.avg_loss||0),0);
   const ser=O.series||[];let peak=0,mdd=0;ser.forEach(x=>{peak=Math.max(peak,x[2]);mdd=Math.min(mdd,x[2]-peak)});
   const days=ser.map(x=>x[1]),bestD=days.length?Math.max(...days):null,worstD=days.length?Math.min(...days):null,posD=days.filter(x=>x>0).length;
-  const counts={all:S.length};TYPES.forEach(t=>counts[t.id]=S.filter(s=>s.stype===t.id).length);
+  const WAIT=(O.strategies||[]).filter(s=>!isMcx(s)&&!s.positions&&!s.open);
+  const secRows=id=>S.filter(s=>sectOf(s)===id),secWait=id=>WAIT.filter(s=>sectOf(s)===id);
+  const counts={all:S.length+WAIT.length};TYPES.forEach(t=>counts[t.id]=secRows(t.id).length+secWait(t.id).length);
   if(curType!=='all'&&!counts[curType])curType='all';
-  const groups=TYPES.map(t=>{const rows=S.filter(s=>s.stype===t.id);return {t,rows,net:rows.reduce((a,s)=>a+s.net,0),cap:rows.reduce((a,s)=>a+(s.capital||0),0),pos:rows.reduce((a,s)=>a+s.positions,0)}}).filter(g=>g.rows.length);
-  $('#main').innerHTML=`
+  const groups=TYPES.map(t=>{const rows=secRows(t.id);return {t,rows,wait:secWait(t.id).length,net:rows.reduce((a,s)=>a+s.net,0),cap:rows.reduce((a,s)=>a+(s.capital||0),0),pos:rows.reduce((a,s)=>a+s.positions,0)}}).filter(g=>g.rows.length||g.wait);
+  const jump=[...groups.map(g=>({id:g.t.id,label:g.t.label,color:g.t.color,n:g.rows.length+g.wait})),{id:'mcx',label:'MCX',color:MCXC,n:SM.length},{id:'trades',label:'All trades',color:'var(--accent)',n:''}];
+  $('#main').innerHTML=`${jumpBar(jump)}
   <div class="hero"><div><div class="lbl">Net P&amp;L since the forward tests began</div><div class="big ${tone(O.net)}">${rs(O.net,1)}</div><div class="muted" style="margin-top:4px">${NF.format(pos)} closed positions over ${O.days} sessions · after brokerage, STT and all charges · NSE + MCX combined</div>${mktLine(TN.net,TM.net)}</div>
    <div class="side"><div><span class="lbl">Gross</span><b class="${tone(O.gross)}">${rs(O.gross,1)}</b></div><div><span class="lbl">Charges</span><b>${rs(O.costs)}</b></div><div><span class="lbl">Open, unrealised</span><b class="${tone(O.unreal)}">${O.unreal?rs(O.unreal,1):'–'}</b></div></div></div>
   <div class="tiles">${tile('NSE net',rs(TN.net,1),`${NF.format(TN.pos)} trades · win ${pct(TN.win,1)} · ${TN.n} strategies`,tone(TN.net))}${tile('MCX (commodity) net',rs(TM.net,1),`${NF.format(TM.pos)} trades · win ${pct(TM.win,1)} · ${TM.n} strategies`,tone(TM.net))}${tile('Combined net',rs(TN.net+TM.net,1),'NSE + MCX',tone(TN.net+TM.net))}${tile('Win rate',pct(pos?100*wins/pos:null,1),`${NF.format(Math.round(wins))} of ${NF.format(pos)} positions`)}${tile('Profit factor',gl>0?(gw/gl).toFixed(2):'–','gross wins ÷ gross losses, after charges')}${tile('Max drawdown',rs(mdd),'largest fall from a peak in cumulative P&L','bad')}${tile('Winning sessions',pct(ser.length?100*posD/ser.length:null,0),`${posD} of ${ser.length} · best ${rs(bestD,1)} · worst ${rs(worstD,1)}`)}</div>
   <h2>Cumulative P&amp;L <span class="aside">hover for the day</span></h2><div id="ch">${chart(ser)}</div>
-  <div class="types" style="margin-top:14px">${groups.map(g=>`<div class="tcard" style="--tc:${g.t.color}"><div class="n">${esc(g.t.label)}<small>${g.rows.length} strateg${g.rows.length>1?'ies':'y'}</small></div><div class="pl ${tone(g.net)}">${rs(g.net,1)}</div><div class="meta">${NF.format(g.pos)} positions · capital ${cap(g.cap)}</div></div>`).join('')}${SM.length?`<div class="tcard" style="--tc:${MCXC}"><div class="n">MCX (commodity)<small>${SM.length} strateg${SM.length>1?'ies':'y'}</small></div><div class="pl ${tone(TM.net)}">${rs(TM.net,1)}</div><div class="meta">${NF.format(TM.pos)} positions · crude / natural gas</div></div>`:''}</div>
+  <h2>By section <span class="aside">net P&amp;L since the forward tests began</span></h2><div class="types">${groups.map(g=>`<div class="tcard" style="--tc:${g.t.color}"><div class="n">${esc(g.t.label)}<small>${g.rows.length} traded${g.wait?' · '+g.wait+' waiting':''}</small></div><div class="pl ${tone(g.net)}">${rs(g.net,1)}</div><div class="meta">${NF.format(g.pos)} positions · capital ${cap(g.cap)}</div></div>`).join('')}${SM.length?`<div class="tcard" style="--tc:${MCXC}"><div class="n">MCX (commodity)<small>${SM.length} strateg${SM.length>1?'ies':'y'}</small></div><div class="pl ${tone(TM.net)}">${rs(TM.net,1)}</div><div class="meta">${NF.format(TM.pos)} positions · crude / natural gas</div></div>`:''}</div>
   <h2>By month</h2>${monthBars(ser)}
   <h2>Daily P&amp;L calendar <span class="aside">green = profit, red = loss · click or tap a day for its P&amp;L</span></h2><div id="calw">${calendar(ser)}</div>
   ${twins(SA)}
-  <h2>NSE strategy league table <span class="aside">click a column to sort, click a row for its curve, months and trades</span></h2>
+  <h2>NSE strategies by section <span class="aside">click a column to sort, click a row for its curve, months and trades</span></h2>
   ${totLine(TN,'NSE')}
   <div class="tools"><div class="seg" id="seg"></div><input id="q" type="search" placeholder="Search strategy…" aria-label="Search strategy"></div>
-  <div class="tw"><table id="tbl"></table></div>
+  <div id="secs"></div>
   <h2 class="mcxh"><span class="sd" style="width:10px;height:10px;border-radius:3px;background:${MCXC};display:inline-block"></span>MCX (commodity) strategies <span class="aside">own table, not in the NSE total</span></h2>
   ${totLine(TM,'MCX')}
-  <div class="tw"><table id="mtbl"></table></div>
+  <div id="msec"></div>
+  <div id="sec-trades" class="anchor"></div>
   <h2>All trades <span class="aside">every closed paper trade, filter and download</span></h2><div id="trbox"><a class="ibtn wide" href="trades.html" style="text-decoration:none">Open the All trades page →</a> <button class="ibtn wide" id="trload">Or load it here</button></div>
   <p class="note">${esc(O.note||'')} Return on capital = net P&amp;L ÷ the strategy’s capital need (margin estimate plus cushion). With a few sessions these numbers are small samples: they show execution and costs, not a ranking to trade on.</p>`;
   wireChart($('#ch'),ser);wireCal($('#calw'),SA,ser);
-  const COLS=[['strategy','Strategy','l'],['stype','Type','l'],['capital','Capital'],['positions','Positions'],['win_pct','Win %'],['pf','PF'],['net','Net P&L'],['curve','Curve'],['dd','Max drawdown'],['roc','Return on capital'],['costs','Charges'],['days','Sessions'],['best_day','Best day'],['worst_day','Worst day'],['grad','Graduation (60 pos · 20 sessions · PF 1.2)']];
-  const val=(s,k)=>k==='dd'?ddOf(s):k==='curve'?cumOf(s).length:k==='grad'?Math.min(1,(s.positions||0)/60)+Math.min(1,(s.days||0)/20):k==='roc'?(s.capital?s.net/s.capital*100:null):k==='stype'?(TYPE[s.stype]||{}).short:s[k];
-  const draw=()=>{const q=($('#q').value||'').toLowerCase().replace(/[_\s]+/g,' ');
+  const COLS=[['strategy','Strategy','l'],['stype','Section','l'],['capital','Capital'],['positions','Positions'],['win_pct','Win %'],['pf','PF'],['net','Net P&L'],['curve','Curve'],['dd','Max drawdown'],['roc','Return on capital'],['costs','Charges'],['days','Sessions'],['best_day','Best day'],['worst_day','Worst day'],['grad','Graduation (60 pos · 20 sessions · PF 1.2)']];
+  const val=(s,k)=>k==='dd'?ddOf(s):k==='curve'?cumOf(s).length:k==='grad'?Math.min(1,(s.positions||0)/60)+Math.min(1,(s.days||0)/20):k==='roc'?(s.capital?s.net/s.capital*100:null):k==='stype'?(typeOf(s)||{}).short:s[k];
+  const draw=()=>{const q=($('#q').value||'').toLowerCase().replace(/[_\s]+/g,' '),hit=n=>!q||n.toLowerCase().replace(/_/g,' ').includes(q);
     const srt=(a,b)=>{const x=val(a,sortK),y=val(b,sortK);if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return (x<y?-1:x>y?1:0)*sortD};
-    const rows=S.filter(s=>(curType==='all'||s.stype===curType)&&(!q||s.strategy.toLowerCase().replace(/_/g,' ').includes(q))).sort(srt);
-    /* 29 Nov 2026 (user): option-selling strategies get their own section (header + subtotal) inside the NSE table; still part of the NSE total */
-    const OS=TYPE.opt_sell,osRows=rows.filter(s=>s.stype==='opt_sell'),mainRows=rows.filter(s=>s.stype!=='opt_sell');
-    const osWait=(O.strategies||[]).filter(s=>s.stype==='opt_sell'&&!isMcx(s)&&!s.positions&&!s.open&&(curType==='all'||curType==='opt_sell')&&(!q||s.strategy.toLowerCase().replace(/_/g,' ').includes(q)));
-    const osSec=()=>{if(!osRows.length&&!osWait.length)return '';const x=mTot(osRows);
-      return `<tr class="grp"><td class="l" colspan="15"><span class="gl"><span class="sd" style="width:9px;height:9px;border-radius:3px;background:${OS.color}"></span>${esc(OS.label)} <span class="muted" style="font-weight:450">${x.n} traded${osWait.length?' · '+osWait.length+' waiting':''}</span><span class="muted" style="font-weight:450">${NF.format(x.pos)} trades · net <b class="${tone(x.net)}">${rs(x.net,1)}</b> · win rate ${pct(x.win,1)} · charges ${rs(x.costs)} · part of the NSE total</span></span></td></tr>`
-        +osRows.map(s=>rowH(s,0)).join('')
-        +(osWait.length?`<tr class="row"><td class="l" colspan="15" style="white-space:normal"><span class="faint">No trade yet: ${osWait.map(s=>`<b>${esc(s.strategy)}</b>${s.status?' ('+esc(s.status.replace(/^waiting: /,''))+')':''}`).join(' · ')}</span></td></tr>`:'')};
-    const lg=(rows,mcx,extra)=>`<thead><tr>${COLS.map(c=>`<th class="sortable ${c[2]||''}" data-k="${c[0]}">${c[1]}${sortK===c[0]?(sortD<0?' ▾':' ▴'):''}</th>`).join('')}</tr></thead><tbody>${rows.map(s=>rowH(s,mcx)).join('')}${extra||''}${rows.length||extra?'':`<tr><td class="l" colspan="15"><div class="empty">${mcx?'No MCX trades yet.':'No strategies match.'}</div></td></tr>`}</tbody>`;
-    function rowH(s,mcx){const t=mcx?{color:MCXC}:typeOf(s),roc=val(s,'roc');return `<tr class="row xrow ${openS.has(s.strategy)?'isopen':''}" data-s="${esc(s.strategy)}"><td class="l"><div class="sname" style="--tc:${t.color}"><span class="caret">${openS.has(s.strategy)?'▾':'▸'}</span><span class="sd"></span><span>${esc(s.strategy)}${s.status&&!/^running/.test(s.status)?`<small>${esc(s.status)}</small>`:''}</span></div></td><td class="l">${tpill(s)}</td>
+    function rowH(s,mcx,bw){const t=mcx?{color:MCXC}:typeOf(s),roc=val(s,'roc');return `<tr class="row xrow ${openS.has(s.strategy)?'isopen':''}" data-s="${esc(s.strategy)}"><td class="l"><div class="sname" style="--tc:${t.color}"><span class="caret">${openS.has(s.strategy)?'▾':'▸'}</span><span class="sd"></span><span>${esc(s.strategy)}${bwTag(s,bw)}${s.status&&!/^running/.test(s.status)?`<small>${esc(s.status)}</small>`:''}</span></div></td><td class="l">${tpill(s)}</td>
       <td>${s.capital?cap(s.capital)+(s.capital_basis==='estimate'?' <span class="faint">est.</span>':''):'–'}</td><td>${s.positions}</td><td>${s.win_pct==null?'–':pct(s.win_pct,0)}</td><td>${s.pf==null?'–':s.pf}</td><td class="${tone(s.net)}" style="font-weight:650">${rs(s.net,1)}</td><td>${spark(s)}</td><td class="bad">${rs(ddOf(s))}</td><td class="${tone(roc)}">${roc==null?'–':(roc>0?'+':'')+roc.toFixed(1)+'%'}</td><td>${rs(s.costs)}</td><td>${s.days} <span class="faint">(${s.pos_days}+)</span></td><td class="good">${rs(s.best_day)}</td><td class="bad">${rs(s.worst_day)}</td><td>${grad(s)}</td></tr>`+(openS.has(s.strategy)?`<tr class="det"><td colspan="15" class="l" data-det="${esc(s.strategy)}">${stratDetail(s)}</td></tr>`:'')}
-    $('#tbl').innerHTML=lg(mainRows,0,osSec());$('#mtbl').innerHTML=lg(SM.slice().sort(srt),1);
-    document.querySelectorAll('#tbl th.sortable,#mtbl th.sortable').forEach(th=>th.onclick=()=>{const k=th.dataset.k;if(sortK===k)sortD=-sortD;else{sortK=k;sortD=(k==='strategy'||k==='stype')?1:-1}draw()});
-    document.querySelectorAll('#tbl tr.xrow,#mtbl tr.xrow').forEach(r=>r.onclick=()=>{const k=r.dataset.s;openS.has(k)?openS.delete(k):openS.add(k);draw()});
-    document.querySelectorAll('#tbl td[data-det],#mtbl td[data-det]').forEach(td=>{const s=SA.find(x=>x.strategy===td.dataset.det),ser=[];let c=0;(s.daily||[]).forEach(d=>{c+=d[1];ser.push([d[0],d[1],c])});wireChart(td,ser)})};
-  seg($('#seg'),typeOpts(counts),curType,v=>{curType=v;store.set('edge_type',v);draw()});$('#q').oninput=draw;draw();
+    const thead=`<thead><tr>${COLS.map(c=>`<th class="sortable ${c[2]||''}" data-k="${c[0]}">${c[1]}${sortK===c[0]?(sortD<0?' ▾':' ▴'):''}</th>`).join('')}</tr></thead>`;
+    const block=(id,label,color,help,R,W,mcx,part,emptyTxt)=>{const x=mTot(R),bw=bestWorst(R,s=>s.net);
+      const stats=stat('trades',NF.format(x.pos))+stat('net',rs(x.net,1),tone(x.net))+stat('win rate',pct(x.win,1))+stat('charges',rs(x.costs))+`<span class="part">${part}</span>`;
+      const body=(R.length?`<div class="tw"><table>${thead}<tbody>${R.map(s=>rowH(s,mcx,bw)).join('')}</tbody></table></div>`:`<div class="empty sm">${emptyTxt}</div>`)+waitLine(W.map(s=>({s:s.strategy,status:s.status})),'Waiting, no trade yet');
+      return sectBlock({id,label,color,help,count:`${x.n} traded${W.length?' · '+W.length+' waiting':''}`,stats,body})};
+    let h='';
+    TYPES.forEach(t=>{if(curType!=='all'&&curType!==t.id)return;const R=secRows(t.id).filter(s=>hit(s.strategy)).sort(srt),W=secWait(t.id).filter(s=>hit(s.strategy));
+      if(!R.length&&!W.length&&(q||!counts[t.id]))return;
+      h+=block(t.id,t.label,t.color,t.help,R,W,0,'part of the NSE total','No closed trades yet in this section.')});
+    $('#secs').innerHTML=h||'<div class="empty">No strategies match.</div>';
+    const MR=SM.filter(s=>hit(s.strategy)).sort(srt);
+    $('#msec').innerHTML=curType==='all'?block('mcx',SECTMCX.label+' strategies',MCXC,SECTMCX.help,MR,[],1,'own total, not in the NSE total','No MCX trades yet.'):'<div class="faint" style="margin:6px 2px">Hidden by the section filter. Choose All to see MCX.</div>';
+    document.querySelectorAll('#secs th.sortable,#msec th.sortable').forEach(th=>th.onclick=()=>{const k=th.dataset.k;if(sortK===k)sortD=-sortD;else{sortK=k;sortD=(k==='strategy'||k==='stype')?1:-1}draw()});
+    document.querySelectorAll('#secs tr.xrow,#msec tr.xrow').forEach(r=>r.onclick=()=>{const k=r.dataset.s;openS.has(k)?openS.delete(k):openS.add(k);draw()});
+    document.querySelectorAll('#secs td[data-det],#msec td[data-det]').forEach(td=>{const s=SA.find(x=>x.strategy===td.dataset.det),ser=[];let c=0;(s.daily||[]).forEach(d=>{c+=d[1];ser.push([d[0],d[1],c])});wireChart(td,ser)});
+    wireSect($('#secs'),draw);wireSect($('#msec'),draw)};
+  seg($('#seg'),typeOpts(counts),curType,v=>{curType=v;store.set('edge_type',v);draw()});$('#q').oninput=draw;draw();wireJump(draw);
   const tb=$('#trbox'),go=async()=>{tb.innerHTML='<div class="empty">Loading trades…</div>';try{await loadTrades();trTable(tb)}catch(e){tb.innerHTML='<div class="empty">Could not load trades: '+esc(e.message)+' <button class="ibtn wide" id="trload">Retry</button></div>';$('#trload').onclick=go}};
   if(TR)trTable(tb);else $('#trload').onclick=go;
 }
@@ -391,24 +427,29 @@ function scard(s,t){const run=/^running/.test(s.status||''),wait=/waiting|no tra
    <span class="more">${op?'▾ Hide rules':'▸ Entry, exit, trailing, lots'}</span>${op?rulesPanel(s):''}</div>`}
 function renderStrategies(O){
   stale=false;asofTxt='through '+O.data_through;
-  const SM=(O.strategies||[]).filter(isMcx),S=(O.strategies||[]).filter(s=>!isMcx(s));const A=(O.archived||[]).map(a=>({...a,archived:true,why_stopped:a.why}));const counts={all:S.length};TYPES.forEach(t=>counts[t.id]=S.filter(s=>s.stype===t.id).length);
+  const SM=(O.strategies||[]).filter(isMcx),S=(O.strategies||[]).filter(s=>!isMcx(s));const A=(O.archived||[]).map(a=>({...a,archived:true,why_stopped:a.why}));
+  const secRows=id=>S.filter(s=>sectOf(s)===id);const counts={all:S.length};TYPES.forEach(t=>counts[t.id]=secRows(t.id).length);
   if(curType!=='all'&&!counts[curType])curType='all';
-  $('#main').innerHTML=`<h1>Strategies</h1><p class="sub">${S.length} NSE paper-book strategies in ${TYPES.filter(t=>counts[t.id]).length} groups${SM.length?`, ${SM.length} MCX (commodity) strategies in their own section`:''}${A.length?`, plus ${A.length} archived`:''}. Each is a separate engine with its own ledger; all are experimental forward tests. Click a card for its entry, exit and trailing rules.</p>
+  const jump=[...TYPES.filter(t=>counts[t.id]).map(t=>({id:t.id,label:t.label,color:t.color,n:counts[t.id]})),...(SM.length?[{id:'mcx',label:'MCX',color:MCXC,n:SM.length}]:[]),...(A.length?[{id:'archived',label:'Archived',color:'var(--faint)',n:A.length}]:[])];
+  $('#main').innerHTML=`${jumpBar(jump)}<h1>Strategies</h1><p class="sub">${S.length} NSE paper-book strategies in ${TYPES.filter(t=>counts[t.id]).length} sections${SM.length?`, ${SM.length} MCX (commodity) strategies in their own section`:''}${A.length?`, plus ${A.length} archived`:''}. Each is a separate engine with its own ledger; all are experimental forward tests. Click a card for its entry, exit and trailing rules.</p>
   <div class="types">${TYPES.filter(t=>counts[t.id]).map(t=>`<div class="tcard" style="--tc:${t.color}"><div class="n">${esc(t.label)}<small>${counts[t.id]}</small></div><div class="meta" style="margin-top:6px">${esc(t.help)}</div></div>`).join('')}</div>
   <div class="tools"><div class="seg" id="seg"></div><input id="q" type="search" placeholder="Search strategy or rule…" aria-label="Search strategy"><button class="ibtn wide" id="xall" type="button">Expand all</button></div><div id="cards"></div>`;
   const hit=(s,q)=>!q||(s.strategy+' '+(s.one_line||'')+' '+JSON.stringify(s.card||{})).toLowerCase().replace(/_/g,' ').includes(q);
   const draw=()=>{const q=($('#q').value||'').toLowerCase().replace(/[_\s]+/g,' ');let h='';
-    TYPES.forEach(t=>{const rows=S.filter(s=>s.stype===t.id&&(curType==='all'||curType===t.id)&&hit(s,q)).sort((a,b)=>b.net-a.net);if(!rows.length)return;
-      h+=`<h2><span class="sd" style="width:10px;height:10px;border-radius:3px;background:${t.color};display:inline-block"></span>${esc(t.label)} <span class="aside">${rows.length}</span></h2><div class="cards">${rows.map(s=>scard(s,t)).join('')}</div>`});
+    const cnt=R=>{const tr=R.filter(s=>s.positions).length,wt=R.length-tr;return `${tr} traded${wt?' · '+wt+' waiting':''}`};
+    const nets=R=>stat('net so far',rs(R.reduce((a,s)=>a+(s.net||0),0),1),tone(R.reduce((a,s)=>a+(s.net||0),0)))+stat('positions',NF.format(R.reduce((a,s)=>a+(s.positions||0),0)));
+    TYPES.forEach(t=>{if(!counts[t.id]||(curType!=='all'&&curType!==t.id))return;const rows=secRows(t.id).filter(s=>hit(s,q)).sort((a,b)=>b.net-a.net);if(q&&!rows.length)return;
+      h+=sectBlock({id:t.id,label:t.label,color:t.color,help:t.help,count:cnt(secRows(t.id)),stats:nets(rows),body:rows.length?`<div class="cards">${rows.map(s=>scard(s,t)).join('')}</div>`:'<div class="empty sm">No strategies match.</div>'})});
     const mr=SM.filter(s=>curType==='all'&&hit(s,q)).sort((a,b)=>b.net-a.net);
-    if(mr.length)h+=`<h2 class="mcxh"><span class="sd" style="width:10px;height:10px;border-radius:3px;background:${MCXC};display:inline-block"></span>MCX (commodity) strategies <span class="aside">${mr.length} · net ${rs(mr.reduce((a,s)=>a+(s.net||0),0),1)} · not in the NSE totals</span></h2><div class="cards">${mr.map(s=>scard(s,{color:MCXC})).join('')}</div>`;
+    if(mr.length)h+=sectBlock({id:'mcx',label:SECTMCX.label+' strategies',color:MCXC,help:SECTMCX.help,count:cnt(mr),stats:nets(mr)+'<span class="part">not in the NSE totals</span>',body:`<div class="cards">${mr.map(s=>scard(s,{color:MCXC})).join('')}</div>`});
     const ar=A.filter(s=>curType==='all'&&hit(s,q));
-    if(ar.length)h+=`<h2>Archived (stopped) <span class="aside">${ar.length} · kept for reference, not in any P&amp;L total</span></h2><div class="cards arch">${ar.map(s=>scard(s,{color:'var(--faint)'})).join('')}</div>`;
+    if(ar.length)h+=sectBlock({id:'archived',label:'Archived (stopped)',color:'var(--faint)',help:'Kept for reference. Their P&L is not in any total.',count:`${ar.length}`,stats:'',body:`<div class="cards arch">${ar.map(s=>scard(s,{color:'var(--faint)'})).join('')}</div>`});
     $('#cards').innerHTML=h||'<div class="empty">No strategies match.</div>';
+    wireSect($('#cards'),draw);
     $('#cards').querySelectorAll('.scard.x').forEach(c=>{const tg=()=>{const k=c.dataset.k;openK.has(k)?openK.delete(k):openK.add(k);draw()};
       c.onclick=e=>{if(e.target.closest('[data-stop]'))return;tg()};c.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target===c){e.preventDefault();tg()}}})};
   $('#xall').onclick=()=>{const all=[...S,...SM,...A].map(s=>s.strategy);const anyClosed=all.some(k=>!openK.has(k));all.forEach(k=>anyClosed?openK.add(k):openK.delete(k));$('#xall').textContent=anyClosed?'Collapse all':'Expand all';draw()};
-  seg($('#seg'),typeOpts(counts),curType,v=>{curType=v;store.set('edge_type',v);draw()});$('#q').oninput=draw;draw();
+  seg($('#seg'),typeOpts(counts),curType,v=>{curType=v;store.set('edge_type',v);draw()});$('#q').oninput=draw;draw();wireJump(draw);
 }
 return {boot};
 })();
