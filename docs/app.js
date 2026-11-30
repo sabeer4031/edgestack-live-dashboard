@@ -54,13 +54,23 @@ function gate(msg){
   <form id="gf"><input id="pw" type="password" autocomplete="current-password" placeholder="Passphrase" aria-label="Passphrase" autofocus><button type="submit">Open</button></form><div class="err">${esc(msg||'')}</div></div>`;
   setStatus('locked','');$('#gf').onsubmit=e=>{e.preventDefault();pass=$('#pw').value;load(true)};
 }
+// 30 Nov 2026: raw.githubusercontent.com ignores the ?t= query and caches a file for up to 5 minutes (Cache-Control max-age=300), so the Refresh button could show data minutes old.
+// On a forced refresh ask the GitHub API for the newest commit of the data branch and read the file by that commit id: a new commit id is a new URL, so it is never served from an old cache.
+// Falls back to the plain URL if the API is rate-limited (60 calls/hour per network) or unreachable.
+async function dataUrl(file,force){
+  const plain=`https://raw.githubusercontent.com/${REPO}/data/${file}?t=${Math.floor(Date.now()/(force?1000:30000))}`;
+  if(!force)return plain;
+  try{const r=await fetch(`https://api.github.com/repos/${REPO}/commits/data`,{cache:'no-store',headers:{Accept:'application/vnd.github+json'}});
+    if(r.ok){const j=await r.json();if(j&&j.sha)return `https://raw.githubusercontent.com/${REPO}/${j.sha}/${file}`}}catch(e){}
+  return plain;
+}
 async function load(force){
   let data=null;
   const dev=store.get('edge_dev_'+kind);
   if(dev){try{data=JSON.parse(dev)}catch(e){}}
   if(!data){
     let box;
-    try{const r=await fetch(`https://raw.githubusercontent.com/${REPO}/data/${FILES[kind]}?t=${Math.floor(Date.now()/(force?1000:30000))}`,{cache:'no-store'});if(!r.ok)throw new Error('data not found yet ('+r.status+')');box=await r.json()}
+    try{const r=await fetch(await dataUrl(FILES[kind],force),{cache:'no-store'});if(!r.ok)throw new Error('data not found yet ('+r.status+')');box=await r.json()}
     catch(e){if(!lastOk){$('#main').innerHTML=`<div class="empty">Waiting for data: ${esc(e.message)}</div>`}setStatus('offline','stale');return}
     if(!pass){gate();return}
     try{data=await decrypt(box,pass);store.set('edgestack_pass',pass)}catch(e){pass=null;store.del('edgestack_pass');gate('Wrong passphrase.');return}
@@ -268,7 +278,7 @@ let TR=null;const trF={s:'',m:'all',from:'',to:'',res:'all',q:'',k:'day',d:-1,pg
 async function loadTrades(){
   if(TR)return TR;
   const dev=store.get('edge_dev_trades');if(dev){TR=JSON.parse(dev);return TR}
-  const r=await fetch(`https://raw.githubusercontent.com/${REPO}/data/${FILES.trades}?t=${Math.floor(Date.now()/30000)}`,{cache:'no-store'});if(!r.ok)throw new Error('trades file not found yet ('+r.status+')');
+  const r=await fetch(await dataUrl(FILES.trades,false),{cache:'no-store'});if(!r.ok)throw new Error('trades file not found yet ('+r.status+')');
   TR=await decrypt(await r.json(),pass);return TR;
 }
 function trTable(host){
