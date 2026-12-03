@@ -96,6 +96,7 @@ tbody tr.row:hover td{background:var(--surface2)}
 .bar{display:inline-block;height:7px;border-radius:4px;vertical-align:middle;margin-left:8px;min-width:2px}
 .pill{display:inline-block;font:600 11px var(--sans);padding:2px 8px;border-radius:99px;background:var(--line2);color:var(--muted);white-space:nowrap}
 .pill.good{background:var(--good-soft);color:var(--good)}.pill.bad{background:var(--bad-soft);color:var(--bad)}.pill.warn{background:var(--warn-soft);color:var(--warn)}.pill.accent{background:var(--accent-soft);color:var(--accent)}
+.pill.new{background:var(--accent);color:#fff;letter-spacing:.06em;margin-left:4px}
 .tpill{background:color-mix(in srgb,var(--tc) 14%,transparent);color:var(--tc)}
 
 /* catalogue cards */
