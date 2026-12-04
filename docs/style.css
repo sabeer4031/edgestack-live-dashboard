@@ -233,3 +233,13 @@ tfoot tr.tot td{font-weight:650;border-top:2px solid var(--line);background:var(
 .sb .note{margin:8px 14px 12px}
 .sb h3.sub3{margin:14px 14px 8px}.sb h3.sub3+.tw{border-top:1px solid var(--line2)}
 @media (max-width:640px){.sst{margin-left:0;width:100%}.sh{padding:9px 11px}.jump{margin:-6px -16px 10px;padding:7px 16px}}
+
+/* 4 Dec 2026 (user): wide monitors use the screen width; below 1360px nothing changes (tables keep scrolling as before) */
+@media (min-width:1360px){main,.top-in{max-width:min(2300px,98.5vw)}}
+@media (min-width:1360px) and (max-width:2099px){main .tw>table:not(.dt) th,main .tw>table:not(.dt) td{padding-left:6px;padding-right:6px}main .tw .prog{width:32px;margin-right:4px}main .tw th{letter-spacing:.02em}}
+/* 4 Dec 2026: 'Strategies passed' section */
+#psec{margin-bottom:22px}
+.sname small.pn{white-space:normal;max-width:280px;line-height:1.35}
+p.pt{margin:0;white-space:normal;max-width:100ch;font:13px/1.5 var(--sans)}
+@media (max-width:640px){.sname small.pn{display:none}}
+th.hs{cursor:pointer}th.hs:hover{color:var(--ink)}th.hs[data-dir]::after{content:' ' attr(data-dir)}

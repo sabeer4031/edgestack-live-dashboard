@@ -77,10 +77,29 @@ async function load(force){
   }
   render(data);lastOk=Date.now();tickStatus();
 }
+/* 4 Dec 2026 (user): click a column header to sort, in every table that has no sorter of its own. The choice is kept while the page refreshes. */
+const hdrSort=new Map();
+const sigOf=t=>[...t.tHead.rows[t.tHead.rows.length-1].cells].map(c=>c.textContent.replace(/ [▾▴]$/,'')).join('|')+'@'+((t.closest('[id]')||{}).id||'');
+const ownSort=t=>!t.tHead||!t.tBodies[0]||t.querySelector('th.sortable,tbody>tr.grp');
+function cellVal(td){if(!td)return null;const el=td.querySelector('.sname>span:last-child');let t=(el?el.textContent:td.textContent).trim();if(!t||t==='–'||t==='open')return null;
+  if(/^\d+[-:]/.test(t))return t;const m=t.replace(/[,₹\s]/g,'').match(/^(long|short)?([+\-−])?(\d+(?:\.\d+)?)(Cr|L)?/);
+  if(!m)return t.toLowerCase();return (m[2]&&m[2]!=='+'?-1:1)*parseFloat(m[3])*(m[4]==='Cr'?1e7:m[4]==='L'?1e5:1)}
+function sortTable(t){const st=hdrSort.get(sigOf(t));[...t.tHead.rows[t.tHead.rows.length-1].cells].forEach((c,i)=>{c.classList.add('hs');if(st&&st.i===i)c.dataset.dir=st.d<0?'▾':'▴';else delete c.dataset.dir});
+  if(!st)return;const body=t.tBodies[0],G=[];[...body.rows].forEach(r=>{if(r.classList.contains('det')&&G.length)G[G.length-1].push(r);else G.push([r])});
+  const sorted=G.slice().sort((a,b)=>{const x=cellVal(a[0].cells[st.i]),y=cellVal(b[0].cells[st.i]);if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;
+    if(typeof x!==typeof y)return typeof x==='number'?-1:1;return (x<y?-1:x>y?1:0)*st.d});
+  if(sorted.some((g,i)=>g!==G[i]))sorted.forEach(g=>g.forEach(r=>body.appendChild(r)))}
+function watchTables(){
+  const run=()=>{obs.disconnect();document.querySelectorAll('#main table').forEach(t=>{if(!ownSort(t))sortTable(t)});obs.observe($('#main'),{childList:true,subtree:true})};
+  const obs=new MutationObserver(run);run();
+  $('#main').addEventListener('click',e=>{const th=e.target.closest('thead th');if(!th)return;const t=th.closest('table');if(ownSort(t)||th.parentNode!==t.tHead.rows[t.tHead.rows.length-1])return;
+    const k=sigOf(t),i=th.cellIndex,st=hdrSort.get(k),text=[...t.tBodies[0].rows].some(r=>!r.classList.contains('det')&&typeof cellVal(r.cells[i])==='string');
+    hdrSort.set(k,st&&st.i===i?{i,d:-st.d}:{i,d:text?1:-1});run()});
+}
 function boot(p){
   page=p;kind=p==='today'?'today':p==='trades'?'trades':'overall';shell(p);
   render=p==='today'?renderToday:p==='overall'?renderOverall:p==='trades'?renderTrades:renderStrategies;
-  load(true);clearInterval(timer);timer=setInterval(()=>{if(pass&&!document.hidden)load(false)},kind==='today'?60000:300000);
+  watchTables();load(true);clearInterval(timer);timer=setInterval(()=>{if(pass&&!document.hidden)load(false)},kind==='today'?60000:300000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&pass)load(false)});
 }
 
@@ -116,11 +135,14 @@ const bwTag=(s,bw)=>bw.best===s?' <span class="pill good" title="Best in this se
 /* 4 Dec 2026 (user): NEW badge for 7 calendar days from a strategy's FIRST paper trade (`first` in the payload; none before the first trade) */
 const isNew=f=>{if(!f)return false;const d=(Date.parse(new Date(Date.now()+330*60000).toISOString().slice(0,10))-Date.parse(f))/864e5;return d>=0&&d<7};
 const newTag=s=>isNew(s.first)?` <span class="pill new" title="First paper trade on ${esc(s.first)}">NEW</span>`:'';
+/* 4 Dec 2026 (user): 'Strategies passed' at the top of Overall; listed with a badge for 7 calendar days from `passed_on` */
+const isPassNew=s=>isNew(s.passed_on);
+const passDaysLeft=f=>7-(Date.parse(new Date(Date.now()+330*60000).toISOString().slice(0,10))-Date.parse(f))/864e5;
 const waitLine=(L,lab)=>L.length?`<div class="wait"><span class="faint">${lab} (${L.length}):</span> ${L.map(s=>`<span class="wn">${esc(s.s||s.strategy)}${newTag(s)}${s.status?` <small>${esc(String(s.status).replace(/^waiting: /,'').replace(/^running.*/,''))}</small>`:''}</span>`).join(' ')}</div>`:''
 
 function chart(series,opt={}){   // series: [[date,day,cum]]
   if(!series||series.length<2)return '<div class="empty">Not enough sessions yet for a chart.</div>';
-  const W=1000,H=opt.h||240,pl=8,pr=8,pt=12,pb=22,v=series.map(x=>x[2]),lo=Math.min(0,...v),hi=Math.max(0,...v),r=(hi-lo)||1;
+  const W=innerWidth>=1360?Math.round(Math.min(innerWidth*.96,2300))-60:1000,H=opt.h||240,pl=8,pr=8,pt=12,pb=22,v=series.map(x=>x[2]),lo=Math.min(0,...v),hi=Math.max(0,...v),r=(hi-lo)||1;
   const X=i=>pl+i*(W-pl-pr)/(series.length-1),Y=y=>pt+(1-(y-lo)/r)*(H-pt-pb);
   const pts=series.map((x,i)=>[X(i),Y(x[2])]);const line=pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ');
   const area=line+` L${X(series.length-1).toFixed(1)} ${Y(0).toFixed(1)} L${X(0).toFixed(1)} ${Y(0).toFixed(1)} Z`;
@@ -136,7 +158,7 @@ function chart(series,opt={}){   // series: [[date,day,cum]]
 }
 function wireChart(root,series){
   const c=root.querySelector('[data-chart]');if(!c||!series)return;const tip=root.querySelector('.tip'),cur=c.querySelector('[data-cur]');
-  const W=1000,pl=8,pr=8;
+  const W=c.viewBox.baseVal.width||1000,pl=8,pr=8;
   c.onpointermove=e=>{const b=c.getBoundingClientRect(),x=(e.clientX-b.left)/b.width*W,i=Math.max(0,Math.min(series.length-1,Math.round((x-pl)/(W-pl-pr)*(series.length-1))));
     const px=pl+i*(W-pl-pr)/(series.length-1);cur.setAttribute('x1',px);cur.setAttribute('x2',px);cur.setAttribute('visibility','visible');
     tip.hidden=false;tip.innerHTML=`<b>${esc(series[i][0])}</b><br>Day ${rs(series[i][1],1)} · Total ${rs(series[i][2],1)}`;tip.style.left=(px/W*b.width+14)+'px';tip.style.top='34px'};
@@ -347,7 +369,7 @@ function renderTrades(P){
   $('#main').innerHTML=`<h1>All trades</h1><p class="sub">Every closed paper trade, ${NF.format(P.n)} rows through ${esc(P.through)}. Filter, sort (click a column) and download.</p><div id="trbox"></div>`;
   trTable($('#trbox'));
 }
-let sortK='net',sortD=-1;
+let sortK='net',sortD=-1,passK=null,passD=-1;   // the passed list keeps its own sort; null = newest pass first
 function renderOverall(O){
   stale=false;asofTxt='through '+O.data_through;
   const SA=(O.strategies||[]).filter(s=>s.positions||s.open),S=SA.filter(s=>!isMcx(s)),SM=SA.filter(isMcx);
@@ -363,8 +385,10 @@ function renderOverall(O){
   const counts={all:S.length+WAIT.length};TYPES.forEach(t=>counts[t.id]=secRows(t.id).length+secWait(t.id).length);
   if(curType!=='all'&&!counts[curType])curType='all';
   const groups=TYPES.map(t=>{const rows=secRows(t.id);return {t,rows,wait:secWait(t.id).length,net:rows.reduce((a,s)=>a+s.net,0),cap:rows.reduce((a,s)=>a+(s.capital||0),0),pos:rows.reduce((a,s)=>a+s.positions,0)}}).filter(g=>g.rows.length||g.wait);
-  const jump=[...groups.map(g=>({id:g.t.id,label:g.t.label,color:g.t.color,n:g.rows.length+g.wait})),{id:'mcx',label:'MCX',color:MCXC,n:SM.length},{id:'trades',label:'All trades',color:'var(--accent)',n:''}];
+  const NP=(O.strategies||[]).filter(isPassNew).sort((a,b)=>a.passed_on<b.passed_on?1:a.passed_on>b.passed_on?-1:a.strategy<b.strategy?-1:1);
+  const jump=[{id:'passed',label:'Passed',color:'var(--good)',n:NP.length},...groups.map(g=>({id:g.t.id,label:g.t.label,color:g.t.color,n:g.rows.length+g.wait})),{id:'mcx',label:'MCX',color:MCXC,n:SM.length},{id:'trades',label:'All trades',color:'var(--accent)',n:''}];
   $('#main').innerHTML=`${jumpBar(jump)}
+  <div id="psec"></div>
   <div class="hero"><div><div class="lbl">Net P&amp;L since the forward tests began</div><div class="big ${tone(O.net)}">${rs(O.net,1)}</div><div class="muted" style="margin-top:4px">${NF.format(pos)} closed positions over ${O.days} sessions · after brokerage, STT and all charges · NSE + MCX combined</div>${mktLine(TN.net,TM.net)}</div>
    <div class="side"><div><span class="lbl">Gross</span><b class="${tone(O.gross)}">${rs(O.gross,1)}</b></div><div><span class="lbl">Charges</span><b>${rs(O.costs)}</b></div><div><span class="lbl">Open, unrealised</span><b class="${tone(O.unreal)}">${O.unreal?rs(O.unreal,1):'–'}</b></div></div></div>
   <div class="tiles">${tile('NSE net',rs(TN.net,1),`${NF.format(TN.pos)} trades · win ${pct(TN.win,1)} · ${TN.n} strategies`,tone(TN.net))}${tile('MCX (commodity) net',rs(TM.net,1),`${NF.format(TM.pos)} trades · win ${pct(TM.win,1)} · ${TM.n} strategies`,tone(TM.net))}${tile('Combined net',rs(TN.net+TM.net,1),'NSE + MCX',tone(TN.net+TM.net))}${tile('Win rate',pct(pos?100*wins/pos:null,1),`${NF.format(Math.round(wins))} of ${NF.format(pos)} positions`)}${tile('Profit factor',gl>0?(gw/gl).toFixed(2):'–','gross wins ÷ gross losses, after charges')}${tile('Max drawdown',rs(mdd),'largest fall from a peak in cumulative P&L','bad')}${tile('Winning sessions',pct(ser.length?100*posD/ser.length:null,0),`${posD} of ${ser.length} · best ${rs(bestD,1)} · worst ${rs(worstD,1)}`)}</div>
@@ -388,13 +412,25 @@ function renderOverall(O){
   const val=(s,k)=>k==='dd'?ddOf(s):k==='curve'?cumOf(s).length:k==='grad'?Math.min(1,(s.positions||0)/60)+Math.min(1,(s.days||0)/20):k==='roc'?(s.capital?s.net/s.capital*100:null):k==='stype'?(typeOf(s)||{}).short:s[k];
   const draw=()=>{const q=($('#q').value||'').toLowerCase().replace(/[_\s]+/g,' '),hit=n=>!q||n.toLowerCase().replace(/_/g,' ').includes(q);
     const srt=(a,b)=>{const x=val(a,sortK),y=val(b,sortK);if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return (x<y?-1:x>y?1:0)*sortD};
-    function rowH(s,mcx,bw){const t=mcx?{color:MCXC}:typeOf(s),roc=val(s,'roc');return `<tr class="row xrow ${openS.has(s.strategy)?'isopen':''}" data-s="${esc(s.strategy)}"><td class="l"><div class="sname" style="--tc:${t.color}"><span class="caret">${openS.has(s.strategy)?'▾':'▸'}</span><span class="sd"></span><span>${esc(s.strategy)}${newTag(s)}${bwTag(s,bw)}${s.status&&!/^running/.test(s.status)?`<small>${esc(s.status)}</small>`:''}</span></div></td><td class="l">${tpill(s)}</td>
-      <td>${s.capital?cap(s.capital)+(s.capital_basis==='estimate'?' <span class="faint">est.</span>':''):'–'}</td><td>${s.positions}</td><td>${s.win_pct==null?'–':pct(s.win_pct,0)}</td><td>${s.pf==null?'–':s.pf}</td><td class="${tone(s.net)}" style="font-weight:650">${rs(s.net,1)}</td><td>${spark(s)}</td><td class="bad">${rs(ddOf(s))}</td><td class="${tone(roc)}">${roc==null?'–':(roc>0?'+':'')+roc.toFixed(1)+'%'}</td><td>${rs(s.costs)}</td><td>${s.days} <span class="faint">(${s.pos_days}+)</span></td><td class="good">${rs(s.best_day)}</td><td class="bad">${rs(s.worst_day)}</td><td>${grad(s)}</td></tr>`+(openS.has(s.strategy)?`<tr class="det"><td colspan="15" class="l" data-det="${esc(s.strategy)}">${stratDetail(s)}</td></tr>`:'')}
-    const thead=`<thead><tr>${COLS.map(c=>`<th class="sortable ${c[2]||''}" data-k="${c[0]}">${c[1]}${sortK===c[0]?(sortD<0?' ▾':' ▴'):''}</th>`).join('')}</tr></thead>`;
+    function rowH(s,mcx,bw,pz){const t=mcx?{color:MCXC}:typeOf(s),roc=val(s,'roc'),key=(pz?'P:':'')+s.strategy,op=openS.has(key);
+      const badge=pz?` <span class="pill new" title="Added on ${esc(s.passed_on)}; the badge stays 7 days">NEW PASS</span>${s.pass_level==='caution'?' <span class="pill warn">with caution</span>':''}`:newTag(s);
+      const sub=pz?`<small class="pn">${esc(s.passed_on)} · ${passDaysLeft(s.passed_on)} day${passDaysLeft(s.passed_on)===1?'':'s'} left · ${esc(s.pass_note||'')}</small>`:(s.status&&!/^running/.test(s.status)?`<small>${esc(s.status)}</small>`:'');
+      const extra=pz?`<div class="dwrap"><div class="dh">Why it is here</div><p class="pt">${esc(s.pass_note||'')}</p>${s.status&&!/^running/.test(s.status)?`<p class="pt muted">${esc(s.status)}</p>`:''}${rulesPanel(s)}</div>`:'';
+      const html=`<tr class="row xrow ${op?'isopen':''}" data-s="${esc(key)}"><td class="l"><div class="sname" style="--tc:${t.color}"><span class="caret">${op?'▾':'▸'}</span><span class="sd"></span><span>${esc(s.strategy)}${badge}${bwTag(s,bw)}${sub}</span></div></td><td class="l">${tpill(s)}</td>
+      <td>${s.capital?cap(s.capital)+(s.capital_basis==='estimate'?' <span class="faint">est.</span>':''):'–'}</td><td>${s.positions||0}</td><td>${s.win_pct==null?'–':pct(s.win_pct,0)}</td><td>${s.pf==null?'–':s.pf}</td><td class="${tone(s.net)}" style="font-weight:650">${rs(s.net,1)}</td><td>${spark(s)}</td><td class="bad">${rs(ddOf(s))}</td><td class="${tone(roc)}">${roc==null?'–':(roc>0?'+':'')+roc.toFixed(1)+'%'}</td><td>${rs(s.costs)}</td><td>${s.days||0} <span class="faint">(${s.pos_days||0}+)</span></td><td class="good">${rs(s.best_day)}</td><td class="bad">${rs(s.worst_day)}</td><td>${grad(s)}</td></tr>`+(op?`<tr class="det"><td colspan="15" class="l" data-det="${esc(s.strategy)}">${extra}${s.positions||s.open?stratDetail(s):''}</td></tr>`:'');
+      /* no closed trade yet: dashes instead of zeros */
+      if(s.positions)return html;let i=0;return html.replace(/<tr class="row[\s\S]*?<\/tr>/,r=>r.replace(/<td( [^>]*)?>[\s\S]*?<\/td>/g,m=>{const n=i++;return (n>=6&&n<=13)?'<td class="faint">–</td>':m}))}
+    const mkHead=(k,d)=>`<thead><tr>${COLS.map(c=>`<th class="sortable ${c[2]||''}" data-k="${c[0]}">${c[1]}${k===c[0]?(d<0?' ▾':' ▴'):''}</th>`).join('')}</tr></thead>`;
+    const thead=mkHead(sortK,sortD);
+    const PL=passK?NP.slice().sort((a,b)=>{const x=val(a,passK),y=val(b,passK);if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return (x<y?-1:x>y?1:0)*passD}):NP;
     const block=(id,label,color,help,R,W,mcx,part,emptyTxt)=>{const x=mTot(R),bw=bestWorst(R,s=>s.net);
       const stats=stat('trades',NF.format(x.pos))+stat('net',rs(x.net,1),tone(x.net))+stat('win rate',pct(x.win,1))+stat('charges',rs(x.costs))+`<span class="part">${part}</span>`;
       const body=(R.length?`<div class="tw"><table>${thead}<tbody>${R.map(s=>rowH(s,mcx,bw)).join('')}</tbody></table></div>`:`<div class="empty sm">${emptyTxt}</div>`)+waitLine(W.map(s=>({s:s.strategy,status:s.status})),'Waiting, no trade yet');
       return sectBlock({id,label,color,help,count:`${x.n} traded${W.length?' · '+W.length+' waiting':''}`,stats,body})};
+    const px=mTot(NP);
+    $('#psec').innerHTML=sectBlock({id:'passed',label:'Strategies passed',color:'var(--good)',help:'Strategies that passed a test and were added to paper in the last 7 days. Click a row for its rules and trades. They also stay in their normal section below; after 7 days they leave this list.',
+      count:`${NP.length} new in the last 7 days`,stats:NP.length?stat('trades',NF.format(px.pos))+stat('net',rs(px.net,1),tone(px.net))+stat('charges',rs(px.costs))+'<span class="part">already counted in the totals</span>':'',
+      body:NP.length?`<div class="tw"><table>${mkHead(passK,passD)}<tbody>${PL.map(s=>rowH(s,isMcx(s),{},1)).join('')}</tbody></table></div>`:'<div class="empty sm">No strategy passed in the last 7 days.</div>'});
     let h='';
     TYPES.forEach(t=>{if(curType!=='all'&&curType!==t.id)return;const R=secRows(t.id).filter(s=>hit(s.strategy)).sort(srt),W=secWait(t.id).filter(s=>hit(s.strategy));
       if(!R.length&&!W.length&&(q||!counts[t.id]))return;
@@ -402,10 +438,12 @@ function renderOverall(O){
     $('#secs').innerHTML=h||'<div class="empty">No strategies match.</div>';
     const MR=SM.filter(s=>hit(s.strategy)).sort(srt);
     $('#msec').innerHTML=curType==='all'?block('mcx',SECTMCX.label+' strategies',MCXC,SECTMCX.help,MR,[],1,'own total, not in the NSE total','No MCX trades yet.'):'<div class="faint" style="margin:6px 2px">Hidden by the section filter. Choose All to see MCX.</div>';
+    document.querySelectorAll('#psec th.sortable').forEach(th=>th.onclick=()=>{const k=th.dataset.k;if(passK===k)passD=-passD;else{passK=k;passD=(k==='strategy'||k==='stype')?1:-1}draw()});
     document.querySelectorAll('#secs th.sortable,#msec th.sortable').forEach(th=>th.onclick=()=>{const k=th.dataset.k;if(sortK===k)sortD=-sortD;else{sortK=k;sortD=(k==='strategy'||k==='stype')?1:-1}draw()});
-    document.querySelectorAll('#secs tr.xrow,#msec tr.xrow').forEach(r=>r.onclick=()=>{const k=r.dataset.s;openS.has(k)?openS.delete(k):openS.add(k);draw()});
-    document.querySelectorAll('#secs td[data-det],#msec td[data-det]').forEach(td=>{const s=SA.find(x=>x.strategy===td.dataset.det),ser=[];let c=0;(s.daily||[]).forEach(d=>{c+=d[1];ser.push([d[0],d[1],c])});wireChart(td,ser)});
-    wireSect($('#secs'),draw);wireSect($('#msec'),draw)};
+    document.querySelectorAll('#psec tr.xrow,#secs tr.xrow,#msec tr.xrow').forEach(r=>r.onclick=()=>{const k=r.dataset.s;openS.has(k)?openS.delete(k):openS.add(k);draw()});
+    document.querySelectorAll('#psec td[data-det],#secs td[data-det],#msec td[data-det]').forEach(td=>{const s=(O.strategies||[]).find(x=>x.strategy===td.dataset.det),ser=[];let c=0;(s.daily||[]).forEach(d=>{c+=d[1];ser.push([d[0],d[1],c])});wireChart(td,ser)});
+    wireSect($('#psec'),draw);wireSect($('#secs'),draw);wireSect($('#msec'),draw);
+    document.querySelectorAll('#psec [data-stop]').forEach(e=>e.onclick=v=>v.stopPropagation())};
   seg($('#seg'),typeOpts(counts),curType,v=>{curType=v;store.set('edge_type',v);draw()});$('#q').oninput=draw;draw();wireJump(draw);
   const tb=$('#trbox'),go=async()=>{tb.innerHTML='<div class="empty">Loading trades…</div>';try{await loadTrades();trTable(tb)}catch(e){tb.innerHTML='<div class="empty">Could not load trades: '+esc(e.message)+' <button class="ibtn wide" id="trload">Retry</button></div>';$('#trload').onclick=go}};
   if(TR)trTable(tb);else $('#trload').onclick=go;
@@ -414,6 +452,9 @@ function renderOverall(O){
 /* ---------- STRATEGIES (catalogue) ---------- */
 /* 27 Nov 2026: click a card -> full rules (what, entry, exit, trailing, instruments + lots, holding, status) from the plain cards (plain/live_<KEY>.json). */
 const openK=new Set();
+const byNum=(k,d)=>(a,b)=>{const x=a[k],y=b[k];if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return (x-y)*d};
+const CSORT={net:['net, best first',byNum('net',-1)],netlow:['net, worst first',byNum('net',1)],pf:['profit factor',byNum('pf',-1)],win:['win rate',byNum('win_pct',-1)],pos:['most positions',byNum('positions',-1)],name:['name A–Z',(a,b)=>a.strategy.localeCompare(b.strategy)],newest:['newest first trade',(a,b)=>String(b.first||'').localeCompare(String(a.first||''))]};
+let cardSort='net';
 function xtag(t){const raw=t.toLowerCase(),l=raw.replace(/(and )?no (profit )?target|(and )?no trail\w*( stop)?|no stop-loss/g,'');
   if(/^time exit/.test(l))return ['tm','Time'];if(/^(target|profit exit)/.test(l))return ['t','Target'];if(/^(safety|stop|emergency)/.test(l))return ['s','Stop'];
   if(/trail/.test(l))return ['tr','Trail'];if(/\btarget\b/.test(l))return ['t','Target'];if(/stop|safety/.test(l))return ['s','Stop'];
@@ -439,6 +480,7 @@ function scard(s,t){const run=/^running/.test(s.status||''),wait=/waiting|no tra
    <div class="kv"><div><span>${s.archived?'Net (not counted)':'Net so far'}</span><b class="${tone(s.net)}">${s.positions?rs(s.net,1):'–'}</b></div><div><span>Positions</span><b>${s.positions||0}</b></div><div><span>Capital</span><b>${s.capital?cap(s.capital):'–'}${s.capital_basis==='estimate'?' <small class="faint">est.</small>':''}</b></div></div>
    <span class="more">${op?'▾ Hide rules':'▸ Entry, exit, trailing, lots'}</span>${op?rulesPanel(s):''}</div>`}
 function renderStrategies(O){
+  const kept=store.get('edge_cardsort');if(CSORT[kept])cardSort=kept;
   stale=false;asofTxt='through '+O.data_through;
   const SM=(O.strategies||[]).filter(isMcx),S=(O.strategies||[]).filter(s=>!isMcx(s));const A=(O.archived||[]).map(a=>({...a,archived:true,why_stopped:a.why}));
   const secRows=id=>S.filter(s=>sectOf(s)===id);const counts={all:S.length};TYPES.forEach(t=>counts[t.id]=secRows(t.id).length);
@@ -446,23 +488,23 @@ function renderStrategies(O){
   const jump=[...TYPES.filter(t=>counts[t.id]).map(t=>({id:t.id,label:t.label,color:t.color,n:counts[t.id]})),...(SM.length?[{id:'mcx',label:'MCX',color:MCXC,n:SM.length}]:[]),...(A.length?[{id:'archived',label:'Archived',color:'var(--faint)',n:A.length}]:[])];
   $('#main').innerHTML=`${jumpBar(jump)}<h1>Strategies</h1><p class="sub">${S.length} NSE paper-book strategies in ${TYPES.filter(t=>counts[t.id]).length} sections${SM.length?`, ${SM.length} MCX (commodity) strategies in their own section`:''}${A.length?`, plus ${A.length} archived`:''}. Each is a separate engine with its own ledger; all are experimental forward tests. Click a card for its entry, exit and trailing rules.</p>
   <div class="types">${TYPES.filter(t=>counts[t.id]).map(t=>`<div class="tcard" style="--tc:${t.color}"><div class="n">${esc(t.label)}<small>${counts[t.id]}</small></div><div class="meta" style="margin-top:6px">${esc(t.help)}</div></div>`).join('')}</div>
-  <div class="tools"><div class="seg" id="seg"></div><input id="q" type="search" placeholder="Search strategy or rule…" aria-label="Search strategy"><button class="ibtn wide" id="xall" type="button">Expand all</button></div><div id="cards"></div>`;
+  <div class="tools"><div class="seg" id="seg"></div><input id="q" type="search" placeholder="Search strategy or rule…" aria-label="Search strategy"><select id="csort" aria-label="Sort cards">${Object.entries(CSORT).map(([k,v])=>`<option value="${k}" ${k===cardSort?'selected':''}>Sort: ${v[0]}</option>`).join('')}</select><button class="ibtn wide" id="xall" type="button">Expand all</button></div><div id="cards"></div>`;
   const hit=(s,q)=>!q||(s.strategy+' '+(s.one_line||'')+' '+JSON.stringify(s.card||{})).toLowerCase().replace(/_/g,' ').includes(q);
   const draw=()=>{const q=($('#q').value||'').toLowerCase().replace(/[_\s]+/g,' ');let h='';
     const cnt=R=>{const tr=R.filter(s=>s.positions).length,wt=R.length-tr;return `${tr} traded${wt?' · '+wt+' waiting':''}`};
     const nets=R=>stat('net so far',rs(R.reduce((a,s)=>a+(s.net||0),0),1),tone(R.reduce((a,s)=>a+(s.net||0),0)))+stat('positions',NF.format(R.reduce((a,s)=>a+(s.positions||0),0)));
-    TYPES.forEach(t=>{if(!counts[t.id]||(curType!=='all'&&curType!==t.id))return;const rows=secRows(t.id).filter(s=>hit(s,q)).sort((a,b)=>b.net-a.net);if(q&&!rows.length)return;
+    TYPES.forEach(t=>{if(!counts[t.id]||(curType!=='all'&&curType!==t.id))return;const rows=secRows(t.id).filter(s=>hit(s,q)).sort(CSORT[cardSort][1]);if(q&&!rows.length)return;
       h+=sectBlock({id:t.id,label:t.label,color:t.color,help:t.help,count:cnt(secRows(t.id)),stats:nets(rows),body:rows.length?`<div class="cards">${rows.map(s=>scard(s,t)).join('')}</div>`:'<div class="empty sm">No strategies match.</div>'})});
-    const mr=SM.filter(s=>curType==='all'&&hit(s,q)).sort((a,b)=>b.net-a.net);
+    const mr=SM.filter(s=>curType==='all'&&hit(s,q)).sort(CSORT[cardSort][1]);
     if(mr.length)h+=sectBlock({id:'mcx',label:SECTMCX.label+' strategies',color:MCXC,help:SECTMCX.help,count:cnt(mr),stats:nets(mr)+'<span class="part">not in the NSE totals</span>',body:`<div class="cards">${mr.map(s=>scard(s,{color:MCXC})).join('')}</div>`});
-    const ar=A.filter(s=>curType==='all'&&hit(s,q));
+    const ar=A.filter(s=>curType==='all'&&hit(s,q)).sort(CSORT[cardSort][1]);
     if(ar.length)h+=sectBlock({id:'archived',label:'Archived (stopped)',color:'var(--faint)',help:'Kept for reference. Their P&L is not in any total.',count:`${ar.length}`,stats:'',body:`<div class="cards arch">${ar.map(s=>scard(s,{color:'var(--faint)'})).join('')}</div>`});
     $('#cards').innerHTML=h||'<div class="empty">No strategies match.</div>';
     wireSect($('#cards'),draw);
     $('#cards').querySelectorAll('.scard.x').forEach(c=>{const tg=()=>{const k=c.dataset.k;openK.has(k)?openK.delete(k):openK.add(k);draw()};
       c.onclick=e=>{if(e.target.closest('[data-stop]'))return;tg()};c.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target===c){e.preventDefault();tg()}}})};
   $('#xall').onclick=()=>{const all=[...S,...SM,...A].map(s=>s.strategy);const anyClosed=all.some(k=>!openK.has(k));all.forEach(k=>anyClosed?openK.add(k):openK.delete(k));$('#xall').textContent=anyClosed?'Collapse all':'Expand all';draw()};
-  seg($('#seg'),typeOpts(counts),curType,v=>{curType=v;store.set('edge_type',v);draw()});$('#q').oninput=draw;draw();wireJump(draw);
+  seg($('#seg'),typeOpts(counts),curType,v=>{curType=v;store.set('edge_type',v);draw()});$('#q').oninput=draw;$('#csort').onchange=e=>{cardSort=e.target.value;store.set('edge_cardsort',cardSort);draw()};draw();wireJump(draw);
 }
 return {boot};
 })();
