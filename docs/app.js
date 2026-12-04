@@ -135,9 +135,9 @@ const bwTag=(s,bw)=>bw.best===s?' <span class="pill good" title="Best in this se
 /* 4 Dec 2026 (user): NEW badge for 7 calendar days from a strategy's FIRST paper trade (`first` in the payload; none before the first trade) */
 const isNew=f=>{if(!f)return false;const d=(Date.parse(new Date(Date.now()+330*60000).toISOString().slice(0,10))-Date.parse(f))/864e5;return d>=0&&d<7};
 const newTag=s=>isNew(s.first)?` <span class="pill new" title="First paper trade on ${esc(s.first)}">NEW</span>`:'';
-/* 4 Dec 2026 (user): 'Strategies passed' at the top of Overall; listed with a badge for 7 calendar days from `passed_on` */
-const isPassNew=s=>isNew(s.passed_on);
-const passDaysLeft=f=>7-(Date.parse(new Date(Date.now()+330*60000).toISOString().slice(0,10))-Date.parse(f))/864e5;
+/* 4 Dec 2026 (user): section of strategies that PASSED GRADUATION, after the cumulative chart; a badge for 7 calendar days from `grad_on` */
+const isGrad=s=>(s.positions||0)>=60&&(s.days||0)>=20&&s.pf!=null&&s.pf>=1.2;
+const daysLeft=f=>7-(Date.parse(new Date(Date.now()+330*60000).toISOString().slice(0,10))-Date.parse(f))/864e5;
 const waitLine=(L,lab)=>L.length?`<div class="wait"><span class="faint">${lab} (${L.length}):</span> ${L.map(s=>`<span class="wn">${esc(s.s||s.strategy)}${newTag(s)}${s.status?` <small>${esc(String(s.status).replace(/^waiting: /,'').replace(/^running.*/,''))}</small>`:''}</span>`).join(' ')}</div>`:''
 
 function chart(series,opt={}){   // series: [[date,day,cum]]
@@ -369,7 +369,7 @@ function renderTrades(P){
   $('#main').innerHTML=`<h1>All trades</h1><p class="sub">Every closed paper trade, ${NF.format(P.n)} rows through ${esc(P.through)}. Filter, sort (click a column) and download.</p><div id="trbox"></div>`;
   trTable($('#trbox'));
 }
-let sortK='net',sortD=-1,passK=null,passD=-1;   // the passed list keeps its own sort; null = newest pass first
+let sortK='net',sortD=-1,passK=null,passD=-1;   // the graduated list keeps its own sort; null = newest graduation first
 function renderOverall(O){
   stale=false;asofTxt='through '+O.data_through;
   const SA=(O.strategies||[]).filter(s=>s.positions||s.open),S=SA.filter(s=>!isMcx(s)),SM=SA.filter(isMcx);
@@ -385,14 +385,14 @@ function renderOverall(O){
   const counts={all:S.length+WAIT.length};TYPES.forEach(t=>counts[t.id]=secRows(t.id).length+secWait(t.id).length);
   if(curType!=='all'&&!counts[curType])curType='all';
   const groups=TYPES.map(t=>{const rows=secRows(t.id);return {t,rows,wait:secWait(t.id).length,net:rows.reduce((a,s)=>a+s.net,0),cap:rows.reduce((a,s)=>a+(s.capital||0),0),pos:rows.reduce((a,s)=>a+s.positions,0)}}).filter(g=>g.rows.length||g.wait);
-  const NP=(O.strategies||[]).filter(isPassNew).sort((a,b)=>a.passed_on<b.passed_on?1:a.passed_on>b.passed_on?-1:a.strategy<b.strategy?-1:1);
-  const jump=[{id:'passed',label:'Passed',color:'var(--good)',n:NP.length},...groups.map(g=>({id:g.t.id,label:g.t.label,color:g.t.color,n:g.rows.length+g.wait})),{id:'mcx',label:'MCX',color:MCXC,n:SM.length},{id:'trades',label:'All trades',color:'var(--accent)',n:''}];
+  const NP=SA.filter(isGrad).sort((a,b)=>String(b.grad_on||'').localeCompare(String(a.grad_on||''))||b.net-a.net),NEWG=NP.filter(s=>isNew(s.grad_on)).length;
+  const jump=[{id:'passed',label:'Graduated',color:'var(--good)',n:NP.length},...groups.map(g=>({id:g.t.id,label:g.t.label,color:g.t.color,n:g.rows.length+g.wait})),{id:'mcx',label:'MCX',color:MCXC,n:SM.length},{id:'trades',label:'All trades',color:'var(--accent)',n:''}];
   $('#main').innerHTML=`${jumpBar(jump)}
-  <div id="psec"></div>
   <div class="hero"><div><div class="lbl">Net P&amp;L since the forward tests began</div><div class="big ${tone(O.net)}">${rs(O.net,1)}</div><div class="muted" style="margin-top:4px">${NF.format(pos)} closed positions over ${O.days} sessions · after brokerage, STT and all charges · NSE + MCX combined</div>${mktLine(TN.net,TM.net)}</div>
    <div class="side"><div><span class="lbl">Gross</span><b class="${tone(O.gross)}">${rs(O.gross,1)}</b></div><div><span class="lbl">Charges</span><b>${rs(O.costs)}</b></div><div><span class="lbl">Open, unrealised</span><b class="${tone(O.unreal)}">${O.unreal?rs(O.unreal,1):'–'}</b></div></div></div>
   <div class="tiles">${tile('NSE net',rs(TN.net,1),`${NF.format(TN.pos)} trades · win ${pct(TN.win,1)} · ${TN.n} strategies`,tone(TN.net))}${tile('MCX (commodity) net',rs(TM.net,1),`${NF.format(TM.pos)} trades · win ${pct(TM.win,1)} · ${TM.n} strategies`,tone(TM.net))}${tile('Combined net',rs(TN.net+TM.net,1),'NSE + MCX',tone(TN.net+TM.net))}${tile('Win rate',pct(pos?100*wins/pos:null,1),`${NF.format(Math.round(wins))} of ${NF.format(pos)} positions`)}${tile('Profit factor',gl>0?(gw/gl).toFixed(2):'–','gross wins ÷ gross losses, after charges')}${tile('Max drawdown',rs(mdd),'largest fall from a peak in cumulative P&L','bad')}${tile('Winning sessions',pct(ser.length?100*posD/ser.length:null,0),`${posD} of ${ser.length} · best ${rs(bestD,1)} · worst ${rs(worstD,1)}`)}</div>
   <h2>Cumulative P&amp;L <span class="aside">hover for the day</span></h2><div id="ch">${chart(ser)}</div>
+  <div id="psec"></div>
   <h2>By section <span class="aside">net P&amp;L since the forward tests began</span></h2><div class="types">${groups.map(g=>`<div class="tcard" style="--tc:${g.t.color}"><div class="n">${esc(g.t.label)}<small>${g.rows.length} traded${g.wait?' · '+g.wait+' waiting':''}</small></div><div class="pl ${tone(g.net)}">${rs(g.net,1)}</div><div class="meta">${NF.format(g.pos)} positions · capital ${cap(g.cap)}</div></div>`).join('')}${SM.length?`<div class="tcard" style="--tc:${MCXC}"><div class="n">MCX (commodity)<small>${SM.length} strateg${SM.length>1?'ies':'y'}</small></div><div class="pl ${tone(TM.net)}">${rs(TM.net,1)}</div><div class="meta">${NF.format(TM.pos)} positions · crude / natural gas</div></div>`:''}</div>
   <h2>By month</h2>${monthBars(ser)}
   <h2>Daily P&amp;L calendar <span class="aside">green = profit, red = loss · click or tap a day for its P&amp;L</span></h2><div id="calw">${calendar(ser)}</div>
@@ -413,13 +413,13 @@ function renderOverall(O){
   const draw=()=>{const q=($('#q').value||'').toLowerCase().replace(/[_\s]+/g,' '),hit=n=>!q||n.toLowerCase().replace(/_/g,' ').includes(q);
     const srt=(a,b)=>{const x=val(a,sortK),y=val(b,sortK);if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return (x<y?-1:x>y?1:0)*sortD};
     function rowH(s,mcx,bw,pz){const t=mcx?{color:MCXC}:typeOf(s),roc=val(s,'roc'),key=(pz?'P:':'')+s.strategy,op=openS.has(key);
-      const badge=pz?` <span class="pill new" title="Added on ${esc(s.passed_on)}; the badge stays 7 days">NEW PASS</span>${s.pass_level==='caution'?' <span class="pill warn">with caution</span>':''}`:newTag(s);
-      const sub=pz?`<small class="pn">${esc(s.passed_on)} · ${passDaysLeft(s.passed_on)} day${passDaysLeft(s.passed_on)===1?'':'s'} left · ${esc(s.pass_note||'')}</small>`:(s.status&&!/^running/.test(s.status)?`<small>${esc(s.status)}</small>`:'');
-      const extra=pz?`<div class="dwrap"><div class="dh">Why it is here</div><p class="pt">${esc(s.pass_note||'')}</p>${s.status&&!/^running/.test(s.status)?`<p class="pt muted">${esc(s.status)}</p>`:''}${rulesPanel(s)}</div>`:'';
+      const fresh=pz&&isNew(s.grad_on),left=fresh?daysLeft(s.grad_on):0;
+      const badge=pz?(fresh?` <span class="pill new" title="Passed graduation on ${esc(s.grad_on)}; the badge stays 7 days">NEW</span>`:''):newTag(s);
+      const sub=pz?(s.grad_on?`<small>passed ${esc(s.grad_on)}${fresh?` · badge ${left} more day${left===1?'':'s'}`:''}</small>`:''):(s.status&&!/^running/.test(s.status)?`<small>${esc(s.status)}</small>`:'');
+      const extra=pz&&s.card?`<div class="dwrap">${rulesPanel(s)}</div>`:'';
       const html=`<tr class="row xrow ${op?'isopen':''}" data-s="${esc(key)}"><td class="l"><div class="sname" style="--tc:${t.color}"><span class="caret">${op?'▾':'▸'}</span><span class="sd"></span><span>${esc(s.strategy)}${badge}${bwTag(s,bw)}${sub}</span></div></td><td class="l">${tpill(s)}</td>
       <td>${s.capital?cap(s.capital)+(s.capital_basis==='estimate'?' <span class="faint">est.</span>':''):'–'}</td><td>${s.positions||0}</td><td>${s.win_pct==null?'–':pct(s.win_pct,0)}</td><td>${s.pf==null?'–':s.pf}</td><td class="${tone(s.net)}" style="font-weight:650">${rs(s.net,1)}</td><td>${spark(s)}</td><td class="bad">${rs(ddOf(s))}</td><td class="${tone(roc)}">${roc==null?'–':(roc>0?'+':'')+roc.toFixed(1)+'%'}</td><td>${rs(s.costs)}</td><td>${s.days||0} <span class="faint">(${s.pos_days||0}+)</span></td><td class="good">${rs(s.best_day)}</td><td class="bad">${rs(s.worst_day)}</td><td>${grad(s)}</td></tr>`+(op?`<tr class="det"><td colspan="15" class="l" data-det="${esc(s.strategy)}">${extra}${s.positions||s.open?stratDetail(s):''}</td></tr>`:'');
-      /* no closed trade yet: dashes instead of zeros */
-      if(s.positions)return html;let i=0;return html.replace(/<tr class="row[\s\S]*?<\/tr>/,r=>r.replace(/<td( [^>]*)?>[\s\S]*?<\/td>/g,m=>{const n=i++;return (n>=6&&n<=13)?'<td class="faint">–</td>':m}))}
+      return html}
     const mkHead=(k,d)=>`<thead><tr>${COLS.map(c=>`<th class="sortable ${c[2]||''}" data-k="${c[0]}">${c[1]}${k===c[0]?(d<0?' ▾':' ▴'):''}</th>`).join('')}</tr></thead>`;
     const thead=mkHead(sortK,sortD);
     const PL=passK?NP.slice().sort((a,b)=>{const x=val(a,passK),y=val(b,passK);if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return (x<y?-1:x>y?1:0)*passD}):NP;
@@ -428,9 +428,9 @@ function renderOverall(O){
       const body=(R.length?`<div class="tw"><table>${thead}<tbody>${R.map(s=>rowH(s,mcx,bw)).join('')}</tbody></table></div>`:`<div class="empty sm">${emptyTxt}</div>`)+waitLine(W.map(s=>({s:s.strategy,status:s.status})),'Waiting, no trade yet');
       return sectBlock({id,label,color,help,count:`${x.n} traded${W.length?' · '+W.length+' waiting':''}`,stats,body})};
     const px=mTot(NP);
-    $('#psec').innerHTML=sectBlock({id:'passed',label:'Strategies passed',color:'var(--good)',help:'Strategies that passed a test and were added to paper in the last 7 days. Click a row for its rules and trades. They also stay in their normal section below; after 7 days they leave this list.',
-      count:`${NP.length} new in the last 7 days`,stats:NP.length?stat('trades',NF.format(px.pos))+stat('net',rs(px.net,1),tone(px.net))+stat('charges',rs(px.costs))+'<span class="part">already counted in the totals</span>':'',
-      body:NP.length?`<div class="tw"><table>${mkHead(passK,passD)}<tbody>${PL.map(s=>rowH(s,isMcx(s),{},1)).join('')}</tbody></table></div>`:'<div class="empty sm">No strategy passed in the last 7 days.</div>'});
+    $('#psec').innerHTML=sectBlock({id:'passed',label:'Strategies passed graduation',color:'var(--good)',help:'Paper strategies that meet all three bars now: 60 positions, 20 sessions and profit factor 1.2 or more. NEW marks one that passed in the last 7 days. A strategy leaves the list if it falls below a bar. Meeting the bar is not a decision to trade it live.',
+      count:`${NP.length} passed${NEWG?' · '+NEWG+' new':''}`,stats:NP.length?stat('trades',NF.format(px.pos))+stat('net',rs(px.net,1),tone(px.net))+stat('charges',rs(px.costs))+'<span class="part">already counted in the totals</span>':'',
+      body:NP.length?`<div class="tw"><table>${mkHead(passK,passD)}<tbody>${PL.map(s=>rowH(s,isMcx(s),{},1)).join('')}</tbody></table></div>`:'<div class="empty sm">No strategy has passed graduation yet.</div>'});
     let h='';
     TYPES.forEach(t=>{if(curType!=='all'&&curType!==t.id)return;const R=secRows(t.id).filter(s=>hit(s.strategy)).sort(srt),W=secWait(t.id).filter(s=>hit(s.strategy));
       if(!R.length&&!W.length&&(q||!counts[t.id]))return;
