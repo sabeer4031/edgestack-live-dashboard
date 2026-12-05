@@ -134,7 +134,10 @@ function bestWorst(rows,f){const R=rows.filter(r=>f(r)!=null);if(R.length<3)retu
 const bwTag=(s,bw)=>bw.best===s?' <span class="pill good" title="Best in this section">best</span>':bw.worst===s?' <span class="pill bad" title="Worst in this section">worst</span>':'';
 /* 4 Dec 2026 (user): NEW badge for 7 calendar days from a strategy's FIRST paper trade (`first` in the payload; none before the first trade) */
 const isNew=f=>{if(!f)return false;const d=(Date.parse(new Date(Date.now()+330*60000).toISOString().slice(0,10))-Date.parse(f))/864e5;return d>=0&&d<7};
-const newTag=s=>isNew(s.first)?` <span class="pill new" title="First paper trade on ${esc(s.first)}">NEW</span>`:'';
+/* 5 Dec 2026 (user): backtest edge mostly gone when priced on real stock futures (reports/cash_vs_futures_check_2026-12-05.md) */
+const WEAKF=['PUMP_FADE_SHORT','FRESH_SHORT_BUILD','MOMENTUM_12_1_FUT'];
+const weakTag=s=>WEAKF.includes(String((s&&(s.strategy||s.s))||'').split(' \u00b7 ')[0])?' <span class="pill weakf" title="On real futures prices its backtest shows little or no profit in at least one test period (checked 5 Dec 2026)">WEAK ON FUTURES PRICES</span>':'';
+const newTag=s=>(isNew(s.first)?` <span class="pill new" title="First paper trade on ${esc(s.first)}">NEW</span>`:'')+weakTag(s);
 /* 4 Dec 2026 (user): section of strategies that PASSED GRADUATION, after the cumulative chart; a badge for 7 calendar days from `grad_on` */
 const isGrad=s=>(s.positions||0)>=60&&(s.days||0)>=20&&s.pf!=null&&s.pf>=1.2;
 const daysLeft=f=>7-(Date.parse(new Date(Date.now()+330*60000).toISOString().slice(0,10))-Date.parse(f))/864e5;
