@@ -375,8 +375,8 @@ function renderTrades(P){
 let sortK='net',sortD=-1,passK=null,passD=-1;   // the graduated list keeps its own sort; null = newest graduation first
 function renderOverall(O){
   stale=false;asofTxt='through '+O.data_through;
-  const SA=(O.strategies||[]).filter(s=>s.positions||s.open),S=SA.filter(s=>!isMcx(s)),SM=SA.filter(isMcx);
-  const mTot=L=>{const p=L.reduce((a,s)=>a+(s.positions||0),0),w=L.reduce((a,s)=>a+(s.win_pct||0)*(s.positions||0)/100,0);return {n:L.length,pos:p,net:L.reduce((a,s)=>a+(s.net||0),0),gross:L.reduce((a,s)=>a+(s.gross||0),0),costs:L.reduce((a,s)=>a+(s.costs||0),0),win:p?100*w/p:null}};
+  const SA0=(O.strategies||[]).filter(s=>s.positions||s.open),SA=SA0.filter(s=>!s.live_mcx),S=SA.filter(s=>!isMcx(s)),SM=SA0.filter(isMcx);   /* 9 Dec 2026: MCX LIVE rows listed in the MCX table, never in any total */
+  const mTot=L0=>{const L=L0.filter(s=>!s.live_mcx);const p=L.reduce((a,s)=>a+(s.positions||0),0),w=L.reduce((a,s)=>a+(s.win_pct||0)*(s.positions||0)/100,0);return {n:L.length,pos:p,net:L.reduce((a,s)=>a+(s.net||0),0),gross:L.reduce((a,s)=>a+(s.gross||0),0),costs:L.reduce((a,s)=>a+(s.costs||0),0),win:p?100*w/p:null}};
   const TN=mTot(S),TM=mTot(SM);
   const totLine=(x,lbl)=>`<div class="totl"><b>${lbl}</b> · ${x.n} strateg${x.n===1?'y':'ies'} · ${NF.format(x.pos)} trades · net <b class="${tone(x.net)}">${rs(x.net,1)}</b> · win rate ${pct(x.win,1)} · charges ${rs(x.costs)}</div>`;
   const wins=SA.reduce((a,s)=>a+(s.win_pct||0)*s.positions/100,0),pos=SA.reduce((a,s)=>a+s.positions,0);
