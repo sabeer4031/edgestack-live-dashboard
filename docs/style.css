@@ -241,3 +241,12 @@ tfoot tr.tot td{font-weight:650;border-top:2px solid var(--line);background:var(
 /* 4 Dec 2026: 'Strategies passed graduation' section */
 #psec{margin-top:22px}
 th.hs{cursor:pointer}th.hs:hover{color:var(--ink)}th.hs[data-dir]::after{content:' ' attr(data-dir)}
+
+/* 9 Dec 2026 (user): qualified PF pill darker; top scroll bar for wide tables */
+.pill.good.pfok{background:var(--good);color:var(--surface);font-weight:700}
+.topscroll{display:flex;align-items:center;gap:6px;position:sticky;top:calc(var(--hh,56px) + 46px);z-index:14;background:var(--bg);padding:4px 0}
+.topscroll button{flex:none;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;width:34px;height:24px;cursor:pointer;font-size:12px}
+.topscroll button:hover{background:var(--surface2)}
+.topscroll .ts{flex:1;overflow-x:auto;overflow-y:hidden;height:14px}
+.topscroll .ts>div{height:1px}
+.topscroll .ts::-webkit-scrollbar{height:10px}.topscroll .ts::-webkit-scrollbar-thumb{background:var(--faint);border-radius:6px}.topscroll .ts::-webkit-scrollbar-track{background:var(--surface2);border-radius:6px}

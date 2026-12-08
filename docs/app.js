@@ -298,7 +298,7 @@ function spark(s){const c=cumOf(s);if(c.length<2)return '<span class="faint">–
   return `<svg class="spark" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><line x1="0" x2="${W}" y1="${(H-2-(0-lo)/r*(H-4)).toFixed(1)}" y2="${(H-2-(0-lo)/r*(H-4)).toFixed(1)}" stroke="var(--line)"/><polyline points="${pts}" fill="none" stroke="var(--${c[c.length-1]>=0?'good':'bad'})" stroke-width="1.6"/></svg>`}
 function grad(s){const a=Math.min(1,(s.positions||0)/60),b=Math.min(1,(s.days||0)/20),pf=s.pf,ok=a>=1&&b>=1&&pf!=null&&pf>=1.2;
   const bar=(f,l,t)=>`<span title="${t}"><span class="prog"><i style="width:${Math.round(f*100)}%"></i></span>${l}</span>`;
-  return `<span class="grad">${bar(a,(s.positions||0)+'/60','positions')} ${bar(b,(s.days||0)+'/20','sessions')} <span class="pill ${ok?'good':pf!=null&&pf<1?'bad':''}" title="profit factor, bar is 1.2">PF ${pf==null?'–':pf}</span></span>`}
+  return `<span class="grad">${bar(a,(s.positions||0)+'/60','positions')} ${bar(b,(s.days||0)+'/20','sessions')} <span class="pill ${ok?'good pfok':pf!=null&&pf<1?'bad':''}" title="profit factor, bar is 1.2">PF ${pf==null?'–':pf}</span></span>`}
 const twinKey=n=>n.replace(/_(OPTIONS|CALLS|OPT)(?=( ·|$))/,'').replace(/ (futures|options)$/,'');
 const isOptName=n=>/_(OPTIONS|CALLS|OPT)( ·|$)/.test(n)||/ options$/.test(n);
 function twins(S){const m={};S.forEach(s=>{(m[twinKey(s.strategy)]=m[twinKey(s.strategy)]||{})[isOptName(s.strategy)?'o':'f']=s});
@@ -531,4 +531,26 @@ function renderStrategies(O){
   seg($('#seg'),typeOpts(counts),curType,v=>{curType=v;store.set('edge_type',v);draw()});$('#q').oninput=draw;$('#csort').onchange=e=>{cardSort=e.target.value;store.set('edge_cardsort',cardSort);draw()};draw();wireJump(draw);
 }
 return {boot};
+})();
+
+/* 9 Dec 2026 (user): every wide table gets a scroll bar + left/right buttons on TOP (sticky), so it can be scrolled sideways without going to the bottom */
+(function(){
+  function sync(){document.querySelectorAll('.tw').forEach(tw=>{
+    let bar=tw.previousElementSibling;const need=tw.scrollWidth>tw.clientWidth+2;
+    if(!(bar&&bar.classList.contains('topscroll'))){
+      if(!need)return;
+      bar=document.createElement('div');bar.className='topscroll';
+      bar.innerHTML='<button type="button" aria-label="scroll left">&#9664;</button><div class="ts"><div></div></div><button type="button" aria-label="scroll right">&#9654;</button>';
+      tw.parentNode.insertBefore(bar,tw);
+      const ts=bar.querySelector('.ts'),[bl,br]=bar.querySelectorAll('button');
+      ts.addEventListener('scroll',()=>{if(tw.scrollLeft!==ts.scrollLeft)tw.scrollLeft=ts.scrollLeft});
+      tw.addEventListener('scroll',()=>{if(ts.scrollLeft!==tw.scrollLeft)ts.scrollLeft=tw.scrollLeft});
+      bl.addEventListener('click',()=>tw.scrollBy({left:-tw.clientWidth*0.7,behavior:'smooth'}));
+      br.addEventListener('click',()=>tw.scrollBy({left:tw.clientWidth*0.7,behavior:'smooth'}));
+    }
+    bar.hidden=!need;bar.querySelector('.ts>div').style.width=tw.scrollWidth+'px';
+  })}
+  let q=0;const run=()=>{cancelAnimationFrame(q);q=requestAnimationFrame(sync)};
+  new MutationObserver(run).observe(document.body,{childList:true,subtree:true});
+  addEventListener('resize',run);addEventListener('load',run);
 })();
