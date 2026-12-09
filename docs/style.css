@@ -250,3 +250,6 @@ th.hs{cursor:pointer}th.hs:hover{color:var(--ink)}th.hs[data-dir]::after{content
 .topscroll .ts{flex:1;overflow-x:auto;overflow-y:hidden;height:14px}
 .topscroll .ts>div{height:1px}
 .topscroll .ts::-webkit-scrollbar{height:10px}.topscroll .ts::-webkit-scrollbar-thumb{background:var(--faint);border-radius:6px}.topscroll .ts::-webkit-scrollbar-track{background:var(--surface2);border-radius:6px}
+
+/* 9 Dec 2026: fifth nav link (Investments) -- keep the nav on one line at phone width; scrolls sideways if still too wide */
+@media (max-width:640px){.nav{margin-left:0;max-width:100%;overflow-x:auto;scrollbar-width:none}.nav::-webkit-scrollbar{display:none}.nav a{padding:5px 7px;font-size:12.5px;flex:none}}
