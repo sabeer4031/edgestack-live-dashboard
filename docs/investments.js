@@ -19,6 +19,7 @@ const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 let pass=store.get('edgestack_invest_pass'),P=null,lastOk=null;
 let tab=store.get('inv_tab')||'ALL',exM='all',hS={k:'value',d:-1},eS={k:'sell',d:-1};const openH=new Set();
+let ledOpen=false;
 const TABS=[['ALL','Combined'],['MIP','MIP'],['CANSLIM','CANSLIM']];
 const SCOL={MIP:'var(--t-swing)',CANSLIM:'var(--t-both)',OTHER:'var(--faint)'};
 const spill=s=>`<span class="pill tpill" style="--tc:${SCOL[s]||'var(--faint)'}">${esc(s==='OTHER'?'Other':s)}</span>`;
@@ -117,10 +118,20 @@ function monthBlock(T){
   const M=T.months,t=T.months_total,notes=[];
   const mk=r=>{if(!r.note)return '';notes.push(`${fm(r.month)}: ${r.note}`);return `<sup>${notes.length}</sup>`};
   const rows=M.map(r=>`<tr><td class="l">${fm(r.month)}${mk(r)}</td><td>${rs(r.added)}</td><td>${rs(r.bought)}</td><td>${rs(r.sold)}</td><td class="${tone(r.realised)}">${rs(r.realised,1)}</td><td>${rs(r.dividends)}</td><td>${rs(r.charges)}</td><td>${r.entries}</td><td>${r.exits}</td><td>${rs(r.value)}</td></tr>`).join('');
-  return chartBlock(M)+`<div class="tw" style="margin-top:12px"><table><thead><tr><th class="l">Month</th><th>Money added</th><th>Bought</th><th>Sold</th><th>Realised P&amp;L</th><th>Dividends</th><th>Charges</th><th>Entries</th><th>Exits</th><th>Month-end value</th></tr></thead><tbody>${rows}</tbody>
-  <tfoot><tr class="tot"><td class="l">Total</td><td>${rs(t.added)}</td><td>${rs(t.bought)}</td><td>${rs(t.sold)}</td><td class="${tone(t.realised)}">${rs(t.realised,1)}</td><td>${rs(t.dividends)}</td><td>${rs(t.charges)}</td><td>${t.entries}</td><td>${t.exits}</td><td>${rs(t.value)}</td></tr></tfoot></table></div>
+  return chartBlock(M)+`<div class="tw" style="margin-top:12px"><table><thead><tr><th class="l">Month</th><th>${tab==='ALL'?'Money allocated':'Money added'}</th><th>Bought</th><th>Sold</th><th>Realised P&amp;L</th><th>Dividends</th><th>Charges</th><th>Entries</th><th>Exits</th><th>Month-end value</th></tr></thead><tbody>${rows}</tbody>
+  <tfoot><tr class="tot"><td class="l">Total</td><td>${rs(t.added)}${tab==='ALL'&&t.other_cash?'<sup>*</sup>':''}</td><td>${rs(t.bought)}</td><td>${rs(t.sold)}</td><td class="${tone(t.realised)}">${rs(t.realised,1)}</td><td>${rs(t.dividends)}</td><td>${rs(t.charges)}</td><td>${t.entries}</td><td>${t.exits}</td><td>${rs(t.value)}</td></tr></tfoot></table></div>
   ${notes.length?`<ol class="note" style="padding-left:18px">${notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ol>`:''}
-  <p class="note">Money added = deposits minus withdrawals in that month${tab==='ALL'?'':' (this strategy\'s share)'}. Realised P&amp;L = what closed positions made or lost (before charges). Entries = new stocks bought; exits = stocks sold. Month-end value = shares at that day's close + cash.</p>`;
+  ${tab==='ALL'&&t.other_cash?`<p class="note">* plus ${rs(t.other_cash)} other cash in the account (net money invested ${rs(T.head.money_in)}).</p>`:''}
+  <p class="note">${tab==='ALL'?'Money allocated = money given to MIP and CANSLIM in that month (see Data notes)':'Money added = money put into this strategy in that month (see Data notes)'}. Realised P&amp;L = what closed positions made or lost (before charges). Entries = new stocks bought; exits = stocks sold. Month-end value = shares at that day's close + cash.</p>`+(tab==='ALL'&&T.ledger_transfers?ledgerBlock(T):'');
+}
+
+function ledgerBlock(T){
+  const L=T.ledger_transfers,lt=T.ledger_transfers_total;
+  return `<details id="ledg" style="margin-top:10px"${ledOpen?' open':''}><summary class="note" style="cursor:pointer">Bank transfers (ledger) · ${L.length} rows · net ${rs(lt.net)}</summary>
+  <p class="note">The account's real bank transfers; same-day withdraw-and-redeposit pairs are round trips.</p>
+  <div class="tw"><table><thead><tr><th class="l">Date</th><th class="l">Type</th><th>Amount</th><th class="l">Note</th></tr></thead><tbody>
+  ${L.map(r=>`<tr><td class="l">${fd(r.date)}</td><td class="l">${r.kind==='deposit'?'Deposit':'Withdrawal'}</td><td class="${tone(r.amount)}">${rs(r.amount,1)}</td><td class="l">${esc(r.note)}</td></tr>`).join('')}</tbody>
+  <tfoot><tr class="tot"><td class="l">Net</td><td class="l">in ${rs(lt.paid_in)} · out ${rs(lt.paid_out)}</td><td>${rs(lt.net,1)}</td><td></td></tr></tfoot></table></div></details>`;
 }
 
 const hVal=(r,k)=>k==='symbol'?r.symbol:k==='dates'?r.dates[0]:r[k];
@@ -190,6 +201,7 @@ function draw(){
   $('#main').querySelectorAll('tr.xrow').forEach(tr=>tr.onclick=()=>{const k=tr.dataset.h;openH.has(k)?openH.delete(k):openH.add(k);draw()});
   $('#main').querySelectorAll('th.sortable').forEach(h=>h.onclick=()=>{const s=h.dataset.g==='h'?hS:eS,k=h.dataset.k;if(s.k===k)s.d=-s.d;else{s.k=k;s.d=['symbol','dates','buy','sell'].includes(k)?1:-1}draw()});
   const em=$('#exm');if(em)em.onchange=()=>{exM=em.value;draw()};
+  const lg=$('#ledg');if(lg)lg.ontoggle=()=>{ledOpen=lg.open};
 }
 
 shell();load(true);
