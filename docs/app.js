@@ -76,6 +76,7 @@ async function load(force){
     try{data=await decrypt(box,pass);store.set('edgestack_pass',pass)}catch(e){pass=null;store.del('edgestack_pass');gate('Wrong passphrase.');return}
   }
   render(data);lastOk=Date.now();tickStatus();
+  if(kind==='overall'&&pass)loadIdx();
 }
 /* 4 Dec 2026 (user): click a column header to sort, in every table that has no sorter of its own. The choice is kept while the page refreshes. */
 const hdrSort=new Map();
@@ -233,7 +234,17 @@ const stat=(l,v,c)=>`<span class="k"><em>${l}</em><b class="${c||''}">${v}</b></
 const trdT=s=>(s.closed||0)>0||(s.open||[]).some(p=>!p.carried);
 const hldT=s=>!trdT(s)&&(s.open||[]).length>0;
 const holdPill=s=>hldT(s)?' <span class="pill" title="No trade today: this strategy only holds positions opened on an earlier day; their live (unrealised) P&L is in Day so far">holding — carried from earlier</span>':'';
+/* 10 Dec 2026 (user): NIFTY / SENSEX / BANK NIFTY strip on Today + Overall (levels ride in today.enc.json, refreshed every 2 min in market hours) */
+let IDX=null;
+const NF2i=new Intl.NumberFormat('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+function idxStrip(){const I=(IDX&&IDX.indices)||[];if(!I.length)return '';const at=IDX.asof?String(IDX.asof).split('T')[1].slice(0,5):'';
+  const n=new Date(Date.now()+330*60000),w=n.getUTCDay(),m=n.getUTCHours()*60+n.getUTCMinutes(),open=w>0&&w<6&&m>=555&&m<=930;
+  return `<div class="idx" role="list" aria-label="Market indices">${I.map(x=>`<div class="ix" role="listitem"><span class="ixn">${esc(x.name)}</span><b class="num">${NF2i.format(x.ltp)}</b><span class="num ${tone(x.chg)}">${x.chg>0?'▲':x.chg<0?'▼':''} ${NF2i.format(Math.abs(x.chg))} (${x.chg_pct>0?'+':''}${Number(x.chg_pct).toFixed(2)}%)</span></div>`).join('')}<span class="ixt faint">${at?`as of ${at} IST`:''}${open?'':' · market closed'}</span></div>`}
+async function loadIdx(){try{const r=await fetch(await dataUrl(FILES.today,false),{cache:'no-store'});if(!r.ok)return;const d=await decrypt(await r.json(),pass);
+  if(d&&d.indices){IDX={indices:d.indices,asof:d.indices_asof};const el=$('#idxs');if(el)el.innerHTML=idxStrip()}}catch(e){}}
+
 function renderToday(T){
+  if(T&&T.indices)IDX={indices:T.indices,asof:T.indices_asof};
   const SA=(T.strategies||[]).map(s=>({...s,day:s.net+(s.marked?s.unreal:0)})),S=SA.filter(s=>!isMcx(s)),SM=SA.filter(isMcx);
   const mcxSet=new Set(SM.map(s=>s.strategy)),trIsMcx=t=>t.market==='MCX'||mcxSet.has(t.strategy);
   const nseDay=S.reduce((a,s)=>a+s.day,0),mcxDay=SM.reduce((a,s)=>a+s.day,0);
@@ -247,7 +258,7 @@ function renderToday(T){
   const sum=(R,f)=>R.reduce((a,s)=>a+(f(s)||0),0);
   const groups=TYPES.map(t=>{const rows=secRows(t.id);return {t,rows,trd:rows.filter(trdT).length,hold:rows.filter(hldT).length,idle:secIdle(t.id).length,day:sum(rows,s=>s.day),cap:sum(rows,s=>s.capital),closed:sum(rows,s=>s.closed),open:sum(rows,s=>(s.open||[]).length)}}).filter(g=>g.rows.length||g.idle);
   const jump=[...groups.map(g=>({id:g.t.id,label:g.t.label,color:g.t.color,n:g.rows.length+g.idle})),{id:'mcx',label:'MCX',color:MCXC,n:SM.length+idleM.length},{id:'trades',label:'Trades today',color:'var(--accent)',n:(T.trades||[]).length}];
-  $('#main').innerHTML=`${jumpBar(jump)}${feedBanner(T,S,stale)}
+  $('#main').innerHTML=`<div id="idxs">${idxStrip()}</div>${jumpBar(jump)}${feedBanner(T,S,stale)}
   <div class="hero"><div><div class="lbl">${esc(dt.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}))}${stale?' · last session':''}</div><div class="big ${tone(dayTot)}">${rs(dayTot,1)}</div><div class="muted" style="margin-top:4px">Day so far: booked + open positions at live prices</div>${mktLine(nseDay,mcxDay)}</div>
    <div class="side"><div><span class="lbl">Booked</span><b class="${tone(T.net)}">${rs(T.net,1)}</b></div><div><span class="lbl">Open, priced</span><b class="${tone(T.unreal)}">${T.marked?rs(T.unreal,1):'n/a'}</b></div><div><span class="lbl">Charges</span><b>${rs(T.costs)}</b></div></div></div>
   <div class="tiles">${tile('Closed positions',NF.format(T.closed),`${SA.filter(trdT).length} strategies traded today · ${SA.filter(hldT).length} holding from earlier (NSE + MCX)`)}${tile('Open positions',NF.format(T.open_total),T.open_total?`${T.marked} of ${T.open_total} priced${S.reduce((a,s)=>a+(s.open||[]).filter(p=>p.price_state==='last').length,0)?' · some at last price':''}`:'none open')}${tile('Capital behind today',cap(T.capital_total),'sum of each strategy’s own need; they rarely peak together')}${tile('Strategies traded today',NF.format(SA.filter(trdT).length),groups.filter(g=>g.trd).map(g=>g.t.short+' '+g.trd).join(' · ')+(SM.filter(trdT).length?' · MCX '+SM.filter(trdT).length:'')+(SA.filter(hldT).length?` · plus ${SA.filter(hldT).length} only holding carried positions`:''))}</div>
@@ -406,7 +417,7 @@ function renderOverall(O){
   const groups=TYPES.map(t=>{const rows=secRows(t.id);return {t,rows,wait:secWait(t.id).length,net:rows.reduce((a,s)=>a+s.net,0),cap:rows.reduce((a,s)=>a+(s.capital||0),0),pos:rows.reduce((a,s)=>a+s.positions,0)}}).filter(g=>g.rows.length||g.wait);
   const NP=SA.filter(isGrad).sort((a,b)=>String(b.grad_on||'').localeCompare(String(a.grad_on||''))||b.net-a.net),NEWG=NP.filter(s=>isNew(s.grad_on)).length;
   const jump=[{id:'passed',label:'Graduated',color:'var(--good)',n:NP.length},...groups.map(g=>({id:g.t.id,label:g.t.label,color:g.t.color,n:g.rows.length+g.wait})),{id:'mcx',label:'MCX',color:MCXC,n:SM.length},{id:'trades',label:'All trades',color:'var(--accent)',n:''}];
-  $('#main').innerHTML=`${jumpBar(jump)}
+  $('#main').innerHTML=`<div id="idxs">${idxStrip()}</div>${jumpBar(jump)}
   <div class="hero"><div><div class="lbl">Net P&amp;L since the forward tests began</div><div class="big ${tone(O.net)}">${rs(O.net,1)}</div><div class="muted" style="margin-top:4px">${NF.format(pos)} closed positions over ${O.days} sessions · after brokerage, STT and all charges · NSE + MCX combined</div>${mktLine(TN.net,TM.net)}</div>
    <div class="side"><div><span class="lbl">Gross</span><b class="${tone(O.gross)}">${rs(O.gross,1)}</b></div><div><span class="lbl">Charges</span><b>${rs(O.costs)}</b></div><div><span class="lbl">Open, unrealised</span><b class="${tone(O.unreal)}">${O.unreal?rs(O.unreal,1):'–'}</b></div></div></div>
   <div class="tiles">${tile('NSE net',rs(TN.net,1),`${NF.format(TN.pos)} positions · win ${pct(TN.win,1)} · ${TN.n} strategies`,tone(TN.net))}${tile('MCX (commodity) net',rs(TM.net,1),`${NF.format(TM.pos)} positions · win ${pct(TM.win,1)} · ${TM.n} strategies`,tone(TM.net))}${tile('Combined net',rs(TN.net+TM.net,1),'NSE + MCX',tone(TN.net+TM.net))}${tile('Win rate',pct(pos?100*wins/pos:null,1),`${NF.format(Math.round(wins))} of ${NF.format(pos)} positions`)}${tile('Profit factor',gl>0?(gw/gl).toFixed(2):'–','gross wins ÷ gross losses, after charges')}${tile('Max drawdown',rs(mdd),'largest fall from a peak in cumulative P&L','bad')}${tile('Winning sessions',pct(ser.length?100*posD/ser.length:null,0),`${posD} of ${ser.length} · best ${rs(bestD,1)} · worst ${rs(worstD,1)}`)}</div>
