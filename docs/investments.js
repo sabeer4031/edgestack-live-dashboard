@@ -79,6 +79,10 @@ const sec=(id,title,aside,body)=>`<section id="${id}"><h2>${title}${aside?` <spa
 function srt(rows,s,val){return rows.slice().sort((a,b)=>{const x=val(a,s.k),y=val(b,s.k);if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return (x<y?-1:x>y?1:0)*s.d})}
 const th=(cols,s,grp)=>`<thead><tr>${cols.map(c=>`<th class="sortable ${c[2]||''}" data-g="${grp}" data-k="${c[0]}">${c[1]}${s.k===c[0]?(s.d<0?' ▾':' ▴'):''}</th>`).join('')}</tr></thead>`;
 
+/* 10 Dec 2026 (user): live index strip at the top (same 2-minute quote call as the holdings) */
+function idxStrip(){const I=(P&&P.indices)||[];if(!I.length)return '';const at=P.indices_asof?String(P.indices_asof).split('T')[1].slice(0,5):'';
+  return `<div class="idx" role="list" aria-label="Market indices">${I.map(x=>`<div class="ix" role="listitem"><span class="ixn">${esc(x.name)}</span><b class="num">${NF2.format(x.ltp)}</b><span class="num ${tone(x.chg)}">${x.chg>0?'▲':x.chg<0?'▼':''} ${NF2.format(Math.abs(x.chg))} (${x.chg_pct>0?'+':''}${x.chg_pct.toFixed(2)}%)</span></div>`).join('')}<span class="ixt faint">${at?`as of ${at} IST`:''}${inMarket()?'':' · market closed'}</span></div>`}
+
 function headBlock(T){
   const h=T.head,hv=T.holdings_total.value,cash=h.value-hv;
   const money=tab==='ALL'?'bank transfers after withdrawals + NSE IPO + other-broker buys':tab==='MIP'?'₹3,00,000 start + ₹10,000 a month':tab==='OTHER'?'NSE IPO + other-broker buys':'set aside on 1 Oct 2026';
@@ -90,6 +94,8 @@ function headBlock(T){
    <div class="tiles">${tile('Started',fd(h.start),`${NF.format(h.days)} days ago`)}${tile('Money put in',rs(h.money_in),money)}
    ${tile('Value today',rs(h.value),tab==='OTHER'?'shares only (no cash of its own)':`shares ${rs(hv)} + cash ${rs(cash)}${tab==='ALL'?'':' (worked out)'}`)}
    ${tile('Gain',`<span class="${tone(h.gain)}">${rs(h.gain,1)}</span>`,`${pc(h.gain_pct)} · ${gsub}`)}
+   ${h.unrealised!=null?tile('Unrealised P&L',`<span class="${tone(h.unrealised)}">${rs(h.unrealised,1)}</span>`,'shares still held: value now minus their cost · moves with live prices'):''}
+   ${h.realised!=null?tile('Realised P&L',`<span class="${tone(h.realised)}">${rs(h.realised,1)}</span>`,'shares already sold: profit / loss booked (broker view'+(tab==='ALL'||tab==='MIP'?'; the VEDL sale counts as a loss here while its demerged shares sit in unrealised':'')+')'):''}
    ${tile('Today',`<span class="${tone(h.day_chg_rs)}">${rs(h.day_chg_rs,1)}</span>`,`${pc(h.day_chg_pct,true,2)} · shares held now vs previous close · prices ${pTime()}`)}
    ${tile('Yearly rate (XIRR)',`<span class="${tone(h.xirr)}">${pc(h.xirr)}</span>`,xs)}
    ${tile('Same money in NIFTY',rs(h.nifty_value),`<span class="${tone(h.nifty_gain)}">${rs(h.nifty_gain,1)} (${pc(h.nifty_gain_pct)})</span> · NIFTY to ${fd(h.nifty_date)}`)}</div>`;
@@ -192,7 +198,7 @@ function notesBlock(){
 function draw(){
   if(!P)return;const T=P.tabs[tab]||P.tabs.ALL;
   const y=scrollY;
-  $('#main').innerHTML=`<h1>Investments</h1><p class="sub">Real money · MIP (monthly momentum) and CANSLIM in one demat account, plus Others (shares outside the two strategies) · data date ${fd(P.as_of)}</p>
+  $('#main').innerHTML=`${idxStrip()}<h1>Investments</h1><p class="sub">Real money · MIP (monthly momentum) and CANSLIM in one demat account, plus Others (shares outside the two strategies) · data date ${fd(P.as_of)}</p>
   ${P.warnings&&P.warnings.length?`<div class="banner warn">${P.warnings.length} warning${P.warnings.length>1?'s':''}: ${esc(P.warnings[0])}${P.warnings.length>1?' (see Data notes)':''}</div>`:''}
   <div class="seg" id="tabs" style="margin-bottom:14px">${TABS.map(t=>`<button data-v="${t[0]}" class="${t[0]===tab?'on':''}">${t[1]}</button>`).join('')}</div>
   ${headBlock(T)}
