@@ -418,7 +418,7 @@ function renderOverall(O){
   if(curType!=='all'&&!counts[curType])curType='all';
   const groups=TYPES.map(t=>{const rows=secRows(t.id);return {t,rows,wait:secWait(t.id).length,net:rows.reduce((a,s)=>a+s.net,0),cap:rows.reduce((a,s)=>a+(s.capital||0),0),pos:rows.reduce((a,s)=>a+s.positions,0)}}).filter(g=>g.rows.length||g.wait);
   const NP=SA.filter(isGrad).sort((a,b)=>String(b.grad_on||'').localeCompare(String(a.grad_on||''))||b.net-a.net),NEWG=NP.filter(s=>isNew(s.grad_on)).length;
-  const jump=[{id:'passed',label:'Graduated',color:'var(--good)',n:NP.length},...groups.map(g=>({id:g.t.id,label:g.t.label,color:g.t.color,n:g.rows.length+g.wait})),{id:'mcx',label:'MCX',color:MCXC,n:SM.length},{id:'trades',label:'All trades',color:'var(--accent)',n:''}];
+  const jump=[{id:'passed',label:'Graduated',color:'var(--good)',n:NP.length},...groups.map(g=>({id:g.t.id,label:g.t.label,color:g.t.color,n:g.rows.length+g.wait})),{id:'mcx',label:'MCX',color:MCXC,n:SM.length},...(O.screener?[{id:'screens',label:'Screener screens',color:'var(--t-out,#64748B)',n:(O.screener.screens||[]).length}]:[]),{id:'trades',label:'All trades',color:'var(--accent)',n:''}];
   $('#main').innerHTML=`<div id="idxs">${idxStrip()}</div>${jumpBar(jump)}
   <div class="hero"><div><div class="lbl">Net P&amp;L since the forward tests began</div><div class="big ${tone(O.net)}">${rs(O.net,1)}</div><div class="muted" style="margin-top:4px">${NF.format(pos)} closed positions over ${O.days} sessions · after brokerage, STT and all charges · NSE + MCX combined</div>${mktLine(TN.net,TM.net)}</div>
    <div class="side"><div><span class="lbl">Gross</span><b class="${tone(O.gross)}">${rs(O.gross,1)}</b></div><div><span class="lbl">Charges</span><b>${rs(O.costs)}</b></div><div><span class="lbl">Open, unrealised</span><b class="${tone(O.unreal)}">${O.unreal?rs(O.unreal,1):'–'}</b></div></div></div>
@@ -436,6 +436,7 @@ function renderOverall(O){
   <h2 class="mcxh"><span class="sd" style="width:10px;height:10px;border-radius:3px;background:${MCXC};display:inline-block"></span>MCX (commodity) strategies <span class="aside">own table, not in the NSE total</span></h2>
   ${totLine(TM,'MCX')}
   <div id="msec"></div>
+  ${screenSection(O.screener)}
   <div id="sec-trades" class="anchor"></div>
   <h2>All trades <span class="aside">every closed paper trade, filter and download</span></h2><div id="trbox"><a class="ibtn wide" href="trades.html" style="text-decoration:none">Open the All trades page →</a> <button class="ibtn wide" id="trload">Or load it here</button></div>
   <p class="note">${esc(O.note||'')} Positions = closed positions (a strategy that adds lots counts one position, so the All trades table, which lists every lot / leg, can have more rows); win rate and profit factor are computed from the exact winning and losing sums. Return on capital = net P&amp;L ÷ the strategy’s capital need (margin estimate plus cushion). With a few sessions these numbers are small samples: they show execution and costs, not a ranking to trade on.</p>`;
@@ -480,6 +481,21 @@ function renderOverall(O){
   const tb=$('#trbox'),go=async()=>{tb.innerHTML='<div class="empty">Loading trades…</div>';try{await loadTrades();trTable(tb)}catch(e){tb.innerHTML='<div class="empty">Could not load trades: '+esc(e.message)+' <button class="ibtn wide" id="trload">Retry</button></div>';$('#trload').onclick=go}};
   if(TR)trTable(tb);else $('#trload').onclick=go;
 }
+
+/* 11 Dec 2026 (user): screener.in public screens as PAPER portfolios (state/screener_forward.json via push_overall payload.screener). Own section, never in any total above. */
+function screenSection(X){if(!X||!(X.screens||[]).length)return '';const B=X.bench||{},bn={MONIFTY500:'Nifty 500 ETF',MOSMALL250:'Smallcap 250 ETF'};
+  const sg=x=>x==null?'–':(x>0?'+':'')+Number(x).toFixed(2)+'%';
+  const rows=X.screens.map(r=>`<tr><td class="l"><b>${esc(r.name)}</b><br><small class="faint">${esc(r.universe==='SMALL'?'small companies':'all liquid NSE, top 25 by liquidity')}</small></td><td>${r.n}</td><td>${rs(r.capital)}</td><td>${rs(r.value)}</td><td class="${tone(r.pnl_pct)}" style="font-weight:650">${sg(r.pnl_pct)}</td>${Object.keys(B).map(b=>`<td class="${tone((r.vs||{})[b])}">${sg((r.vs||{})[b])}</td>`).join('')}<td>${esc(r.last_rebalance)}</td><td>${esc(r.next_rebalance)}${r.pending?' <span class="faint">(trades pending)</span>':''}</td></tr>`).join('');
+  const cards=X.screens.map(r=>`<details class="scr" style="margin:8px 0"><summary><b>${esc(r.name)}</b> · ${r.n} holdings · <span class="${tone(r.pnl_pct)}">${sg(r.pnl_pct)}</span> <span class="pill">paper only</span></summary>
+    <p>${esc(r.what)}</p><p class="faint">${esc(r.universe_note)}</p><p><b>Backtest:</b> ${esc(r.backtest)}</p><p>Source: <a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(r.url)}</a> · started ${esc(r.inception)} · cash ${rs(r.cash)}</p>
+    <div class="tw"><table><thead><tr><th class="l">Stock</th><th>Shares</th><th>Cost</th><th>Value</th><th>Last price</th><th>P&amp;L %</th></tr></thead><tbody>${(r.holdings||[]).map(h=>`<tr><td class="l">${esc(h.sym)}</td><td>${NF.format(h.shares)}</td><td>${rs(h.cost)}</td><td>${rs(h.value)}</td><td>${h.price==null?'–':h.price}</td><td class="${tone(h.pnl_pct)}">${sg(h.pnl_pct)}</td></tr>`).join('')}</tbody></table></div></details>`).join('');
+  const wait=(X.waiting||[]).map(w=>`<li><a href="${esc(w.url)}" target="_blank" rel="noopener noreferrer">${esc(w.name)}</a> <span class="faint">needs ${esc(w.missing)}</span></li>`).join('');
+  return `<div id="sec-screens" class="anchor"></div><h2>Screener screens (forward test) <span class="aside">paper portfolios, ₹10 L each · not in any total on this page</span></h2>
+  <p class="muted">Public screens from screener.in, run by us on our own data and held as paper portfolios: no orders, no money. Equal weight, rebalanced after each results season (last session of Feb, May, Aug, Nov), delivery charges and slippage included, dividends not credited. Benchmarks since ${esc(X.inception)}: ${Object.entries(B).map(([b,v])=>`${esc(bn[b]||b)} <b class="${tone(v.ret_pct)}">${sg(v.ret_pct)}</b>`).join(' · ')}. Prices through ${esc(X.asof)}.${X.warning?` <b class="bad">${esc(X.warning)}</b>`:''}</p>
+  <div class="tw"><table><thead><tr><th class="l">Screen</th><th>Holdings</th><th>Start</th><th>Value</th><th>P&amp;L %</th>${Object.keys(B).map(b=>`<th>vs ${esc(bn[b]||b)}</th>`).join('')}<th>Last rebalance</th><th>Next rebalance</th></tr></thead><tbody>${rows}</tbody></table></div>
+  ${cards}
+  ${wait?`<p class="muted" style="margin-top:12px"><b>Waiting for your decision (${(X.waiting||[]).length} screens our data cannot compute):</b></p><ul class="sk">${wait}</ul>`:''}
+  <p class="note">${esc(X.note||'')}</p>`}
 
 /* ---------- STRATEGIES (catalogue) ---------- */
 /* 27 Nov 2026: click a card -> full rules (what, entry, exit, trailing, instruments + lots, holding, status) from the plain cards (plain/live_<KEY>.json). */
