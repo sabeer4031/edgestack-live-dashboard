@@ -11,7 +11,7 @@ const TYPES=[
   {id:'swing_fut',label:'Swing: futures',short:'Swing futures',color:'var(--t-swing)',help:'Futures (or the share basket) held overnight or for days: BTST, momentum, turn-of-month, loser-rebound, RSI / golden-cross swing'},
   {id:'swing_opt',label:'Swing: option buying',short:'Swing options',color:'var(--t-swopt)',help:'Bought calls / puts held overnight or for days, including the _CALLS twins of the swing futures engines'},
   {id:'opt_sell',label:'Option selling',short:'Option selling',color:'var(--t-osell)',help:'Sells calls / puts (strangles, straddles; the wings version also buys far-away hedge options). Loss is not capped by the premium. Some hold overnight to their planned exit'},
-  {id:'outside',label:'Outside ideas (forward test only, not backtested by us)',short:'Outside ideas',color:'var(--t-out,#64748B)',help:'Ideas from podcasts that our data could NOT backtest (10 Dec 2026). Judged only by this paper forward test: review after 30 trades or 60 days, dropped if profit factor < 1.0. Never mixed into the backtested sections'}];
+  {id:'outside',label:'Outside ideas (forward test only, not backtested by us)',short:'Outside ideas',color:'var(--t-out,#64748B)',help:'Ideas from outside: podcasts our data could NOT backtest (10 Dec 2026) and published blog / vendor rules we have not backtested ourselves (11 Dec 2026; each card states the source and its published numbers). Judged only by this paper forward test: review after 30 trades or 60 days, dropped if profit factor < 1.0. Never mixed into the backtested sections'}];
 const TYPE=Object.fromEntries(TYPES.map(t=>[t.id,t]));
 const $=(s,r=document)=>r.querySelector(s);
 const NF=new Intl.NumberFormat('en-IN');
