@@ -258,3 +258,15 @@ th.hs{cursor:pointer}th.hs:hover{color:var(--ink)}th.hs[data-dir]::after{content
 .idx{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:baseline;padding:10px 14px;margin:0 0 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .ix{display:flex;gap:8px;align-items:baseline;min-width:0}.ixn{font-size:12px;letter-spacing:.04em;color:var(--muted)}.ix b{font-size:16px}.ix .num{font-variant-numeric:tabular-nums}
 .ixt{margin-left:auto;font-size:12px}@media(max-width:520px){.ixt{margin-left:0;width:100%}}
+/* 13 Dec 2026 (m): new-strategy finder + backtest validity */
+.pill.new.wt{background:var(--accent-soft,#dbeafe);color:var(--accent);border:1px solid var(--accent)}
+.pill.vbad{background:#b91c1c;color:#fff;letter-spacing:.03em;margin-left:4px;white-space:normal}
+.pill.vpart{background:#d97706;color:#fff;letter-spacing:.03em;margin-left:4px;white-space:normal}
+.vbox{border-radius:9px;padding:8px 10px;font-size:12.5px;margin-bottom:8px;line-height:1.45}
+.vbox.bad{background:#fee2e2;color:#7f1d1d;border:1px solid #fca5a5}
+.vbox.part{background:var(--warn-soft,#fef3c7);color:var(--ink);border:1px solid #fcd34d}
+.vw{font-size:11.5px;color:#b45309;white-space:normal;max-width:340px;margin-top:2px;font-weight:500}
+table.nw td{vertical-align:top}
+table.nw a{color:var(--accent);font-weight:600;text-decoration:none}
+#flt{margin-left:0}
+@media (max-width:640px){.tools{flex-wrap:wrap;gap:6px}.tools .seg{overflow-x:auto;max-width:100%;flex-wrap:nowrap}.tools #q{flex:1 1 100%;min-width:0}.vw{max-width:220px}table.nw{font-size:12px}}

@@ -166,7 +166,13 @@ const isNew=f=>{if(!f)return false;const d=(Date.parse(new Date(Date.now()+330*6
 const WEAKF=['PUMP_FADE_SHORT','FRESH_SHORT_BUILD','MOMENTUM_12_1_FUT'];
 const weakTag=s=>WEAKF.includes(String((s&&(s.strategy||s.s))||'').split(' \u00b7 ')[0])?' <span class="pill weakf" title="On real futures prices its backtest shows little or no profit in at least one test period (checked 5 Dec 2026)">WEAK ON FUTURES PRICES</span>':'';
 const flagTag=s=>s.flagged?` <span class="pill warn" title="${NF.format(s.flagged)} position(s) flagged by the 4 Dec fill audit (stale-book / unverifiable fills).${s.raw_net!=null?' Raw net incl. them: '+rs(s.raw_net,1)+' over '+NF.format(s.raw_positions)+' positions.':' Figures shown are RAW (toggle at the top).'}">DATA ISSUE ${NF.format(s.flagged)}</span>`:'';   /* 12 Dec 2026 */
-const newTag=s=>(isNew(s.first)?` <span class="pill new" title="First paper trade on ${esc(s.first)}">NEW</span>`:'')+weakTag(s)+flagTag(s);
+/* 13 Dec 2026 (m) (user: new strategies hard to find): `wired` = {on, src, first_entry} from dated wiring notes (wired_dates.py); no date = no badge */
+const wAge=s=>{const w=s&&s.wired&&s.wired.on;return w?(Date.parse(new Date(Date.now()+330*60000).toISOString().slice(0,10))-Date.parse(w))/864e5:null};
+const isNewW=s=>{const a=wAge(s);return a!=null&&a>=0&&a<14};
+const waitTag=s=>isNewW(s)&&!s.positions&&!s.open&&!isNew(s.first)?` <span class="pill new wt" title="Wired to paper on ${esc(s.wired.on)}; no trade yet${s.wired.first_entry?' · '+esc(s.wired.first_entry):''}">NEW · waiting</span>`:'';
+const vTag=s=>{const c=s&&s.bt&&s.bt.v&&s.bt.v.cls;return c==='INVALID'?' <span class="pill vbad" title="Its backtest numbers are not valid; open the card, Backtest results">BACKTEST NOT VALID</span>':c==='PARTLY'?' <span class="pill vpart" title="Part of its backtest has a documented problem; open the card, Backtest results">BACKTEST PARTLY VALID</span>':''};
+const wiredTxt=s=>s.wired&&s.wired.on?`wired ${esc(s.wired.on)}${s.wired.first_entry?' · '+esc(s.wired.first_entry):''}`:'';
+const newTag=s=>waitTag(s)+(isNew(s.first)?` <span class="pill new" title="First paper trade on ${esc(s.first)}">NEW</span>`:'')+weakTag(s)+flagTag(s);
 /* 4 Dec 2026 (user): section of strategies that PASSED GRADUATION, after the cumulative chart; a badge for 7 calendar days from `grad_on` */
 const isGrad=s=>(s.positions||0)>=60&&(s.days||0)>=20&&s.pf!=null&&s.pf>=1.2;
 const daysLeft=f=>7-(Date.parse(new Date(Date.now()+330*60000).toISOString().slice(0,10))-Date.parse(f))/864e5;
@@ -456,7 +462,7 @@ function renderOverall(O){
   ${twins(SA)}
   <h2>NSE strategies by section <span class="aside">click a column to sort, click a row for its curve, months and trades</span></h2>
   ${totLine(TN,'NSE')}
-  <div class="tools"><div class="seg" id="seg"></div><input id="q" type="search" placeholder="Search strategy…" aria-label="Search strategy"></div>
+  <div class="tools"><div class="seg" id="seg"></div><input id="q" type="search" placeholder="Search strategy or section…" aria-label="Search strategy or section"></div>
   <div id="secs"></div>
   <h2 class="mcxh"><span class="sd" style="width:10px;height:10px;border-radius:3px;background:${MCXC};display:inline-block"></span>MCX (commodity) strategies <span class="aside">own table, not in the NSE total</span></h2>
   ${totLine(TM,'MCX')}
@@ -468,7 +474,8 @@ function renderOverall(O){
   wireChart($('#ch'),ser);wireCal($('#calw'),SA,ser);
   const COLS=[['strategy','Strategy','l'],['stype','Section','l'],['capital','Capital'],['positions','Positions'],['win_pct','Win %'],['pf','PF'],['net','Net P&L'],['curve','Curve'],['dd','Max drawdown'],['roc','Return on capital'],['costs','Charges'],['days','Sessions'],['best_day','Best day'],['worst_day','Worst day'],['grad','Graduation (60 pos · 20 sessions · PF 1.2)']];
   const val=(s,k)=>k==='dd'?ddOf(s):k==='curve'?cumOf(s).length:k==='grad'?Math.min(1,(s.positions||0)/60)+Math.min(1,(s.days||0)/20):k==='roc'?(s.capital?s.net/s.capital*100:null):k==='stype'?(typeOf(s)||{}).short:s[k];
-  const draw=()=>{const q=($('#q').value||'').toLowerCase().replace(/[_\s]+/g,' '),hit=n=>!q||(n+" "+dn(n)).toLowerCase().replace(/_/g,' ').includes(q);
+  const TL={};(O.strategies||[]).forEach(s=>{const t=typeOf(s)||{};TL[s.strategy]=(t.label||'')+' '+(t.short||'')});   /* 13 Dec 2026 (m): search also matches the section name */
+  const draw=()=>{const q=($('#q').value||'').toLowerCase().replace(/[_\s]+/g,' '),hit=n=>!q||(n+" "+dn(n)+" "+(TL[n]||'')).toLowerCase().replace(/_/g,' ').includes(q);
     const srt=(a,b)=>{const x=val(a,sortK),y=val(b,sortK);if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return (x<y?-1:x>y?1:0)*sortD};
     function rowH(s,mcx,bw,pz){const t=mcx?{color:MCXC}:typeOf(s),roc=val(s,'roc'),key=(pz?'P:':'')+s.strategy,op=openS.has(key);
       const fresh=pz&&isNew(s.grad_on),left=fresh?daysLeft(s.grad_on):0;
@@ -483,7 +490,7 @@ function renderOverall(O){
     const PL=passK?NP.slice().sort((a,b)=>{const x=val(a,passK),y=val(b,passK);if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return (x<y?-1:x>y?1:0)*passD}):NP;
     const block=(id,label,color,help,R,W,mcx,part,emptyTxt)=>{const x=mTot(R),bw=bestWorst(R,s=>s.net);
       const stats=stat('positions',NF.format(x.pos))+stat('net',rs(x.net,1),tone(x.net))+stat('win rate',pct(x.win,1))+stat('charges',rs(x.costs))+`<span class="part">${part}</span>`;
-      const body=(R.length?`<div class="tw"><table>${thead}<tbody>${R.map(s=>rowH(s,mcx,bw)).join('')}</tbody></table></div>`:`<div class="empty sm">${emptyTxt}</div>`)+waitLine(W.map(s=>({s:s.strategy,status:s.status})),'Waiting, no trade yet');
+      const body=(R.length?`<div class="tw"><table>${thead}<tbody>${R.map(s=>rowH(s,mcx,bw)).join('')}</tbody></table></div>`:`<div class="empty sm">${emptyTxt}</div>`)+waitLine(W.map(s=>({s:s.strategy,status:s.status,wired:s.wired})),'Waiting, no trade yet');
       return sectBlock({id,label,color,help,count:`${x.n} traded${W.length?' · '+W.length+' waiting':''}`,stats,body})};
     const px=mTot(NP);
     $('#psec').innerHTML=sectBlock({id:'passed',label:'Strategies passed graduation',color:'var(--good)',help:'Paper strategies that meet all three bars now: 60 positions, 20 sessions and profit factor 1.2 or more. NEW marks one that passed in the last 7 days. A strategy leaves the list if it falls below a bar. Meeting the bar is not a decision to trade it live.',
@@ -553,17 +560,30 @@ function rulesPanel(s){const c=s.card||{};const lst=(a,ol)=>a&&a.length?`<${ol?'
    ${B('Status',`<p>${st}</p>${c.verdict_plain?`<p class="muted" style="margin-top:6px">${esc(c.verdict_plain)}</p>`:''}${s.why_stopped?`<p class="muted" style="margin-top:6px">${esc(s.why_stopped)}</p>`:''}${c.checked?`<p class="faint" style="margin-top:6px">Checked: ${esc(c.checked)}</p>`:''}${c.auto?`<p class="faint" style="margin-top:6px">Some text on this card was filled in automatically from the engine and research files${c.auto_fields?' ('+esc([].concat(c.auto_fields).join(', '))+')':''}.</p>`:''}`,1)}
   </div>`}
 /* 9 Dec 2026 (user): backtest claim + record links on every card. Links are paths in the research folder (not on this site), so they are shown as text. */
-function claimHtml(s){const L=Object.entries(s.links||{}).filter(([k,v])=>v&&typeof v==='string');
-  return `<p>${s.claim?esc(s.claim):'<span class="faint">No backtest claim on record.</span>'}</p>${L.length?`<ul class="faint" style="margin-top:6px">${L.map(([k,v])=>`<li>${esc(k)}: <code>${esc(v)}</code></li>`).join('')}</ul>`:''}`}
+const claimBad=s=>!!(s.bt&&s.bt.v&&(s.bt.v.hide||[]).includes('claim'));
+function claimHtml(s){const L=Object.entries(s.links||{}).filter(([k,v])=>v&&typeof v==='string'),v=(s.bt&&s.bt.v)||{};
+  return `<p>${claimBad(s)?`<b class="bad">Not valid</b> — see Backtest results.${s.claim?` <span class="faint">(Claim on record: ${esc(s.claim)})</span>`:''}`:s.claim?esc(s.claim):'<span class="faint">No backtest claim on record.</span>'}</p>${v.claim_note?`<p class="chg" style="margin-top:6px">${esc(v.claim_note)}</p>`:''}${L.length?`<ul class="faint" style="margin-top:6px">${L.map(([k,v])=>`<li>${esc(k)}: <code>${esc(v)}</code></li>`).join('')}</ul>`:''}`}
 /* 13 Dec 2026 (user): "Backtest results" block = numbers that already exist in our research files (push_overall -> backtest_panel.py). Nothing is computed here. */
+function vBanner(v){if(!v||!v.cls||v.cls==='NONE')return '';const src=v.src&&v.src.length?` <span class="faint">Source: ${v.src.map(x=>'<code>'+esc(x)+'</code>').join(', ')}.</span>`:'';
+  if(v.cls==='VALID')return `<p class="faint" style="margin-bottom:6px">Validity check (13 Dec 2026): no documented problem with these numbers.${src}</p>`;
+  if(v.cls==='INVALID')return `<div class="vbox bad"><b>Backtest not valid:</b> ${esc(v.why||'')}${v.retest?`<br><b>Retest:</b> ${esc(v.retest)}`:''}${src}</div>`;
+  if(v.cls==='PARTLY')return `<div class="vbox part"><b>Backtest partly valid</b> (13 Dec 2026 check): the numbers are shown; the warning sits on the period it affects.${v.note?'<br>'+esc(v.note):''}${v.retest?`<br><b>Retest:</b> ${esc(v.retest)}`:''}${src}</div>`;
+  return `<p class="faint">${esc(v.why||'')}</p>`}
+/* 13 Dec 2026 (m): validity class per row (backtest_panel.validity): INVALID hides the numbers it names, PARTLY warns on the affected period only */
 function btHtml(b){if(!b)return '<p class="faint">No backtest data loaded for this strategy.</p>';
+  const v=b.v||{},hid=k=>(v.hide||[]).includes(k),W=p=>(v.warn||[]).filter(w=>{try{return new RegExp(w[0]).test(p)}catch(e){return false}}).map(w=>w[1]);
+  const wn=p=>{const L=W(p);return L.length?`<div class="vw">${L.map(x=>'⚠ '+esc(x)).join('<br>')}</div>`:''};
+  if(hid('gate'))b=Object.assign({},b,{periods:null,stage1:null,stage2:null,years:null,dd_all:null,lot:null,split:null,audit:null});
+  if(hid('recent'))b=Object.assign({},b,{recent:null});
+  if(hid('notes'))b=Object.assign({},b,{notes:null});
   const pf=x=>x==null?'–':Number(x).toFixed(2),pc=x=>x==null?'–':Number(x).toFixed(1)+' %',n=x=>x==null?'–':NF.format(x);
   const tb=(h,rows)=>`<div class="tw"><table class="bt" style="font-size:12.5px;margin:4px 0 8px"><thead><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   const yn=v=>v?'<b class="good">passed</b>':'<b class="bad">failed</b>';let h='';
+  h+=vBanner(v);
   if(b.flags&&b.flags.length)h+=`<div class="chg" style="margin-bottom:8px">${b.flags.map(esc).join('<br>')}</div>`;
   if(b.none)h+=`<p><b>${esc(b.none)}</b></p>`;
   if(b.periods&&b.periods.length){h+=`<p class="muted">Our research test of this rule, split in time: <b>training</b> (older years, used to build the rule), <b>validation</b> (a later check) and the <b>final test</b> (recent years kept sealed until the end). Net is after charges and slippage.</p>`+
-    tb(['Period','Dates','Trades','Win rate','Profit factor','PF at double slippage','Net','Charges (in net)','Worst drop','Worst drop vs peak capital','Peak capital'],b.periods.map(p=>[esc(p.p),esc((p.span||'').replace('..',' → ')),n(p.n),pc(p.win),pf(p.pf),pf(p.pf2),`<span class="${tone(p.net)}">${rs(p.net,1)}</span>`,rs(p.costs),rs(p.dd),p.ddp==null?'–':p.ddp+' %',p.cap?cap(p.cap):'–']));
+    tb(['Period','Dates','Trades','Win rate','Profit factor','PF at double slippage','Net','Charges (in net)','Worst drop','Worst drop vs peak capital','Peak capital'],b.periods.map(p=>[esc(p.p)+wn(p.p),esc((p.span||'').replace('..',' → ')),n(p.n),pc(p.win),pf(p.pf),pf(p.pf2),`<span class="${tone(p.net)}">${rs(p.net,1)}</span>`,rs(p.costs),rs(p.dd),p.ddp==null?'–':p.ddp+' %',p.cap?cap(p.cap):'–']));
     const cb=[...new Set(b.periods.map(p=>p.capb).filter(Boolean))];if(cb.length)h+=`<p class="faint">Peak capital basis: ${cb.map(esc).join('; ')}.</p>`}
   if(b.dd_all!=null)h+=`<p class="faint">Worst drop over the whole test: ${rs(b.dd_all)}.</p>`;
   if(b.stage1||b.stage2){h+='<ul>';
@@ -571,9 +591,11 @@ function btHtml(b){if(!b)return '<p class="faint">No backtest data loaded for th
     if(b.stage2)h+=`<li>Final exam on the sealed recent period (run ${esc(b.stage2.run||'')}): ${yn(b.stage2.passed)}${b.stage2.lane?' · route: '+esc(b.stage2.lane):''}${b.stage2.looks!=null?` · this sealed period had been looked at ${b.stage2.looks} time${b.stage2.looks==1?'':'s'} before`:''}${(b.stage2.rules||[]).length?'<ul>'+b.stage2.rules.map(r=>`<li>${esc(r[0])}: ${r[1]?'ok':'<b class="bad">not met</b>'} — ${esc(r[2])}</li>`).join('')+'</ul>':''}</li>`;
     if(b.split)h+=`<li class="faint">Date split used: ${Object.entries(b.split).map(([k,v])=>esc(k)+' '+esc(v.replace('..',' → '))).join(' · ')}</li>`;
     if(b.lot)h+=`<li class="faint">Size setting in the test: ${esc(b.lot)}</li>`;h+='</ul>'}
-  if(b.years&&b.years.length)h+=`<details style="margin:6px 0"><summary class="muted" style="cursor:pointer">Year by year (${b.years.length} years)</summary>${tb(['Year','Trades','Profit factor','Net'],b.years.map(y=>[y[0],n(y[1]),pf(y[2]),`<span class="${tone(y[3])}">${rs(y[3],1)}</span>`]))}</details>`;
+  if(b.years&&b.years.length)h+=`<details style="margin:6px 0"><summary class="muted" style="cursor:pointer">Year by year (${b.years.length} years)</summary>${tb(['Year','Trades','Profit factor','Net'],b.years.map(y=>[y[0],n(y[1]),pf(y[2])+((v.yw||{})[y[0]]?`<div class="vw">⚠ ${esc(v.yw[y[0]])}</div>`:''),`<span class="${tone(y[3])}">${rs(y[3],1)}</span>`]))}</details>`;
   const rec=(r,t)=>`<p style="margin-top:8px"><b>${t}</b>${r.window?' · '+esc(r.window.replace('..',' → ')):''}</p>`+tb(['Trades','Win rate','Profit factor (normal costs)','Profit factor (harsh costs)','Net','Worst drop','Result'],[[n(r.n)+(r.signals?` <span class="faint">of ${n(r.signals)} signals (${r.priced} % priced)</span>`:''),pc(r.win),pf(r.pf_a),pf(r.pf_b),`<span class="${tone(r.net)}">${rs(r.net,1)}</span>`,rs(r.dd),esc(r.verdict||'–')]])+(r.per?`<p class="faint">By period: ${esc(r.per)}</p>`:'')+(r.top3!=null?`<p class="faint">Share of net from the 3 best days: ${r.top3} %</p>`:'')+`<p class="faint">Costs: ${esc(r.cost||'')}. Verdict rule: holds = harsh-cost PF ≥ 1.15 with ≥ 30 trades; weak = 1.0–1.15 or fewer trades; fails = below 1.0.</p>`;
-  if(b.recent)h+=rec(b.recent,'Recent-data test (Sep 2024 onward, 11 / 13 Dec 2026)');
+  if(b.recent)h+=rec(b.recent,'Recent-data test (Sep 2024 onward, 11 / 13 Dec 2026)')+wn('recent');
+  if(v.fix){const F=v.fix,P=F.periods||[],has=k=>P.some(p=>p[k]!=null);
+    h+=`<p style="margin-top:8px"><b>${esc(F.title||'Corrected result')}</b></p>`+tb(['Period',...(has('span')?['Dates']:[]),...(has('n')?['Trades']:[]),'Profit factor',...(has('pf2')?['PF at double slippage']:[]),'Net'],P.map(p=>[esc(p.p),...(has('span')?[esc((p.span||'').replace('..',' → '))]:[]),...(has('n')?[n(p.n)]:[]),pf(p.pf),...(has('pf2')?[pf(p.pf2)]:[]),`<span class="${tone(p.net)}">${rs(p.net,1)}</span>`]))+(F.note?`<p class="faint">${esc(F.note)}</p>`:'')+(F.src?`<p class="faint">Source: ${F.src.map(x=>'<code>'+esc(x)+'</code>').join(', ')}</p>`:'')}
   if(b.outside){if(b.outside.OLD)h+=rec(b.outside.OLD,'Our own check on older data (11 Dec 2026)');if(b.outside.RECENT)h+=rec(b.outside.RECENT,'Our own check on recent data (11 Dec 2026)')}
   if(b.mcx_twin){const m=b.mcx_twin;h+=`<p style="margin-top:8px"><b>Bought-option version, MCX study (12 Dec 2026)</b> · option PF pooled ${pf(m.pooled_pf)} vs futures on the same trades ${pf(m.fut_same_pf)} (${esc(m.comparison||'')}${m.recommend!=null?', '+(m.recommend?'recommended':'not recommended'):''})</p>`+tb(['Window','Trades','Priced %','Option PF','Option net','Futures PF (same trades)','Peak premium'],m.windows.map(w=>[esc(w[0]),n(w[1]),w[2]==null?'–':w[2]+' %',pf(w[3]),`<span class="${tone(w[4])}">${rs(w[4],1)}</span>`,pf(w[5]),rs(w[6])]))}
   if(b.notes&&b.notes.length)h+=`<ul style="margin-top:6px">${b.notes.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
@@ -584,7 +606,7 @@ function btHtml(b){if(!b)return '<p class="faint">No backtest data loaded for th
   return h}
 function scard(s,t){const run=/^running/.test(s.status||''),wait=/waiting|no trades/.test(s.status||''),op=openK.has(s.strategy);
   const pill=s.archived?`<span class="pill">archived ${esc((s.stopped||'').slice(0,10))}</span>`:`<span class="pill ${run?'good':wait?'warn':''}" title="${esc(s.status||'')}">${esc(run?'running':wait?(/^no trades/.test(s.status)?'no trades yet':'waiting'):s.status)}</span>`;
-  return `<div class="scard x ${op?'open':''}" data-k="${esc(s.strategy)}" style="--tc:${t.color}" role="button" tabindex="0" aria-expanded="${op}"><h3><span>${esc(dn(s.strategy))}${s.archived?'':newTag(s)}</span>${pill}</h3><p>${esc(s.one_line||'No description card yet.')}</p><p class="faint" style="font-size:12px;margin-top:4px">Backtest: ${s.claim?esc(s.claim):'no claim on record'}${Object.keys(s.links||{}).length?' · records: '+Object.keys(s.links).map(esc).join(', '):''}</p>
+  return `<div class="scard x ${op?'open':''}" data-k="${esc(s.strategy)}" style="--tc:${t.color}" role="button" tabindex="0" aria-expanded="${op}"><h3><span>${esc(dn(s.strategy))}${s.archived?'':newTag(s)}${vTag(s)}</span>${pill}</h3><p>${esc(s.one_line||'No description card yet.')}</p>${wiredTxt(s)?`<p class="faint wd" style="font-size:12px;margin-top:4px">${wiredTxt(s)}</p>`:''}<p class="faint" style="font-size:12px;margin-top:4px">Backtest: ${claimBad(s)?'<b class="bad">not valid</b> — see Backtest results':s.claim?esc(s.claim):'no claim on record'}${Object.keys(s.links||{}).length?' · records: '+Object.keys(s.links).map(esc).join(', '):''}</p>
    <div class="kv"><div><span>${s.archived?'Net (not counted)':'Net so far'}</span><b class="${tone(s.net)}">${s.positions?rs(s.net,1):'–'}</b></div><div><span>Positions</span><b>${s.positions||0}</b></div><div><span>Capital</span><b>${s.capital?cap(s.capital):'–'}${s.capital_basis==='estimate'?' <small class="faint">est.</small>':''}</b></div></div>
    <span class="more">${op?'▾ Hide rules':'▸ Entry, exit, trailing, lots'}</span>${op?rulesPanel(s):''}</div>`}
 function renderStrategies(O){
@@ -596,23 +618,37 @@ function renderStrategies(O){
   const jump=[...TYPES.filter(t=>counts[t.id]).map(t=>({id:t.id,label:t.label,color:t.color,n:counts[t.id]})),...(SM.length?[{id:'mcx',label:'MCX',color:MCXC,n:SM.length}]:[]),...(A.length?[{id:'archived',label:'Archived',color:'var(--faint)',n:A.length}]:[])];
   $('#main').innerHTML=`${jumpBar(jump)}<h1>Strategies</h1><p class="sub">${S.length} NSE paper-book strategies in ${TYPES.filter(t=>counts[t.id]).length} sections${SM.length?`, ${SM.length} MCX (commodity) strategies in their own section`:''}${A.length?`, plus ${A.length} archived`:''}. Each is a separate engine with its own ledger; all are experimental forward tests. Click a card for its entry, exit and trailing rules.</p>
   <div class="types">${TYPES.filter(t=>counts[t.id]).map(t=>`<div class="tcard" style="--tc:${t.color}"><div class="n">${esc(t.label)}<small>${counts[t.id]}</small></div><div class="meta" style="margin-top:6px">${esc(t.help)}</div></div>`).join('')}</div>
-  <div class="tools"><div class="seg" id="seg"></div><input id="q" type="search" placeholder="Search strategy or rule…" aria-label="Search strategy"><select id="csort" aria-label="Sort cards">${Object.entries(CSORT).map(([k,v])=>`<option value="${k}" ${k===cardSort?'selected':''}>Sort: ${v[0]}</option>`).join('')}</select><button class="ibtn wide" id="xall" type="button">Expand all</button></div><div id="cards"></div>`;
-  const hit=(s,q)=>!q||(s.strategy+' '+dn(s.strategy)+' '+(s.one_line||'')+' '+JSON.stringify(s.card||{})).toLowerCase().replace(/_/g,' ').includes(q);
-  const draw=()=>{const q=($('#q').value||'').toLowerCase().replace(/[_\s]+/g,' ');let h='';
+  <div class="tools"><div class="seg" id="seg"></div><input id="q" type="search" placeholder="Search name, type or rule…" aria-label="Search strategy, type or rule"><div class="seg" id="flt"></div><select id="csort" aria-label="Sort cards">${Object.entries(CSORT).map(([k,v])=>`<option value="${k}" ${k===cardSort?'selected':''}>Sort: ${v[0]}</option>`).join('')}</select><button class="ibtn wide" id="xall" type="button">Expand all</button></div><div id="newsec"></div><div id="cards"></div>`;
+  /* 13 Dec 2026 (m) (user): search also matches the section / type name; filter chips All / New / Has trades / Waiting (section = the type buttons); New section on top */
+  const tlab=s=>{const t=typeOf(s)||{};return (t.label||'')+' '+(t.short||'')};
+  const FL={all:['All',s=>true],new:['New (wired in last 14 days)',isNewW],traded:['Has trades',s=>!!s.positions],waiting:['Waiting for first trade',s=>!s.positions&&!s.archived]};
+  let curF=FL[store.get('edge_sflt')]?store.get('edge_sflt'):'all';
+  const hit0=(s,q)=>!q||(s.strategy+' '+dn(s.strategy)+' '+tlab(s)+' '+(s.one_line||'')+' '+JSON.stringify(s.card||{})).toLowerCase().replace(/_/g,' ').includes(q);
+  const hit=(s,q)=>FL[curF][1](s)&&hit0(s,q);
+  const NW=[...S,...SM].filter(isNewW).sort((a,b)=>String(b.wired.on).localeCompare(String(a.wired.on))||a.strategy.localeCompare(b.strategy));
+  const stTxt=s=>s.positions?`${NF.format(s.positions)} position${s.positions>1?'s':''} · net <span class="${tone(s.net)}">${rs(s.net,1)}</span>`:s.open?'position open':'waiting for first trade';
+  const drawNew=q=>{const R=NW.filter(s=>hit0(s,q));if(!NW.length){$('#newsec').innerHTML='';return}
+    $('#newsec').innerHTML=sectBlock({id:'newwired',label:'New: wired in the last 14 days',color:'var(--accent)',help:'Newest first. Wiring date and first possible entry come from the dated wiring notes (README_STATUS, HANDOFF, changes notes); a strategy without a dated note is not listed. Click a name to open its card.',count:`${NW.length} new · ${NW.filter(s=>!s.positions).length} waiting`,stats:'',
+      body:R.length?`<div class="tw"><table class="nw"><thead><tr><th class="l">Strategy</th><th class="l">Wired</th><th class="l">First possible entry</th><th class="l">Status</th></tr></thead><tbody>${R.map(s=>`<tr><td class="l"><a href="#" data-go="${esc(s.strategy)}">${esc(dn(s.strategy))}</a>${vTag(s)}<div class="faint" style="font-size:11.5px">${esc(tlab(s).trim())}</div></td><td class="l">${esc(s.wired.on)}</td><td class="l">${esc(s.wired.first_entry||'not stated')}</td><td class="l">${stTxt(s)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty sm">No new strategy matches the search.</div>'});
+    wireSect($('#newsec'),draw);
+    $('#newsec').querySelectorAll('[data-go]').forEach(a=>a.onclick=e=>{e.preventDefault();const k=a.dataset.go;openK.add(k);curType='all';curF='all';$('#q').value='';fltSeg();seg($('#seg'),typeOpts(counts),curType,v=>{curType=v;store.set('edge_type',v);draw()});draw();
+      setTimeout(()=>{const el=[...document.querySelectorAll('.scard.x')].find(c=>c.dataset.k===k);if(el)el.scrollIntoView({behavior:'smooth',block:'start'})},30)})};
+  const fltSeg=()=>{const all=[...S,...SM];seg($('#flt'),Object.entries(FL).map(([k,v])=>({v:k,t:v[0].replace(/ \(.*\)/,'')+' · '+all.filter(v[1]).length})),curF,v=>{curF=v;store.set('edge_sflt',v);draw()})};
+  const draw=()=>{const q=($('#q').value||'').toLowerCase().replace(/[_\s]+/g,' ');let h='';drawNew(q);
     const cnt=R=>{const tr=R.filter(s=>s.positions).length,wt=R.length-tr;return `${tr} traded${wt?' · '+wt+' waiting':''}`};
     const nets=R=>stat('net so far',rs(R.reduce((a,s)=>a+(s.net||0),0),1),tone(R.reduce((a,s)=>a+(s.net||0),0)))+stat('positions',NF.format(R.reduce((a,s)=>a+(s.positions||0),0)));
-    TYPES.forEach(t=>{if(!counts[t.id]||(curType!=='all'&&curType!==t.id))return;const rows=secRows(t.id).filter(s=>hit(s,q)).sort(CSORT[cardSort][1]);if(q&&!rows.length)return;
+    TYPES.forEach(t=>{if(!counts[t.id]||(curType!=='all'&&curType!==t.id))return;const rows=secRows(t.id).filter(s=>hit(s,q)).sort(CSORT[cardSort][1]);if((q||curF!=='all')&&!rows.length)return;
       h+=sectBlock({id:t.id,label:t.label,color:t.color,help:t.help,count:cnt(secRows(t.id)),stats:nets(rows),body:rows.length?`<div class="cards">${rows.map(s=>scard(s,t)).join('')}</div>`:'<div class="empty sm">No strategies match.</div>'})});
     const mr=SM.filter(s=>curType==='all'&&hit(s,q)).sort(CSORT[cardSort][1]),mrT=mr.filter(s=>!s.live_mcx);   /* 9 Dec 2026: MCX LIVE comparison rows never in the subtotal */
     if(mr.length)h+=sectBlock({id:'mcx',label:SECTMCX.label+' strategies',color:MCXC,help:SECTMCX.help,count:cnt(mrT)+(mr.length>mrT.length?` · ${mr.length-mrT.length} live comparison`:''),stats:nets(mrT)+'<span class="part">not in the NSE totals'+(mr.length>mrT.length?'; live comparison rows not counted':'')+'</span>',body:`<div class="cards">${mr.map(s=>scard(s,{color:MCXC})).join('')}</div>`});
-    const ar=A.filter(s=>curType==='all'&&hit(s,q)).sort(CSORT[cardSort][1]);
+    const ar=A.filter(s=>curType==='all'&&curF==='all'&&hit0(s,q)).sort(CSORT[cardSort][1]);
     if(ar.length)h+=sectBlock({id:'archived',label:'Archived (stopped)',color:'var(--faint)',help:'Kept for reference. Their P&L is not in any total.',count:`${ar.length}`,stats:'',body:`<div class="cards arch">${ar.map(s=>scard(s,{color:'var(--faint)'})).join('')}</div>`});
     $('#cards').innerHTML=h||'<div class="empty">No strategies match.</div>';
     wireSect($('#cards'),draw);
     $('#cards').querySelectorAll('.scard.x').forEach(c=>{const tg=()=>{const k=c.dataset.k;openK.has(k)?openK.delete(k):openK.add(k);draw()};
       c.onclick=e=>{if(e.target.closest('[data-stop]'))return;tg()};c.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target===c){e.preventDefault();tg()}}})};
   $('#xall').onclick=()=>{const all=[...S,...SM,...A].map(s=>s.strategy);const anyClosed=all.some(k=>!openK.has(k));all.forEach(k=>anyClosed?openK.add(k):openK.delete(k));$('#xall').textContent=anyClosed?'Collapse all':'Expand all';draw()};
-  seg($('#seg'),typeOpts(counts),curType,v=>{curType=v;store.set('edge_type',v);draw()});$('#q').oninput=draw;$('#csort').onchange=e=>{cardSort=e.target.value;store.set('edge_cardsort',cardSort);draw()};draw();wireJump(draw);
+  seg($('#seg'),typeOpts(counts),curType,v=>{curType=v;store.set('edge_type',v);draw()});fltSeg();$('#q').oninput=draw;$('#csort').onchange=e=>{cardSort=e.target.value;store.set('edge_cardsort',cardSort);draw()};draw();wireJump(draw);
 }
 return {boot};
 })();
