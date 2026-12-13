@@ -76,8 +76,32 @@ async function load(force){
     if(!pass){gate();return}
     try{data=await decrypt(box,pass);store.set('edgestack_pass',pass)}catch(e){pass=null;store.del('edgestack_pass');gate('Wrong passphrase.');return}
   }
-  render(data);lastOk=Date.now();tickStatus();
+  lastData=data;show();lastOk=Date.now();tickStatus();
   if(kind==='overall'&&pass)loadIdx();
+}
+/* 12 Dec 2026 (user-approved review item 5): CLEAN P&L by default = without the positions flagged by the 4 Dec fill audit (doubtful / unverifiable /
+   wrong fills, trades to 4 Dec). The raw figures stay one click away (toggle, remembered per device). Display only: no ledger is changed. */
+let lastData=null,pnlMode=store.get('edge_pnl')==='raw'?'raw':'clean';
+function pnlView(d){
+  if(kind!=='overall'||pnlMode!=='clean'||!d||!d.clean)return d;
+  const c=d.clean;
+  return {...d,net:c.net,gross:c.gross,costs:c.costs,positions:c.positions,days:c.days,series:c.series,by_market:c.by_market,
+    strategies:(d.strategies||[]).map(s=>s.clean?{...s,...s.clean,grad_on:s.clean.grad_on,raw_net:s.net,raw_positions:s.positions}:s)};
+}
+function trView(P){
+  if(pnlMode!=='clean'||!P||!P.cols||P.cols.indexOf('flag')<0)return P;
+  const ix=Object.fromEntries(P.cols.map((c,i)=>[c,i])),bad=new Set(P.rows.filter(r=>r[ix.flag]).map(r=>r[ix.strategy]+'|'+r[ix.pos_id]));
+  if(!bad.size)return P;const rows=P.rows.filter(r=>!bad.has(r[ix.strategy]+'|'+r[ix.pos_id]));return {...P,rows,n:rows.length,hidden:P.rows.length-rows.length};
+}
+function pnlBar(d){
+  if(kind==='today'||!d)return '';
+  const c=d.clean,raw=pnlMode==='raw';
+  const what=kind==='overall'&&c?`${NF.format(c.flagged)} position${c.flagged===1?'':'s'} in ${c.rows_flagged} strateg${c.rows_flagged===1?'y':'ies'} flagged by the 4 Dec fill audit · raw net ${rs(d.net,1)} · clean net ${rs(c.net,1)}`:'positions flagged by the 4 Dec fill audit';
+  return `<div class="card pad pnlbar" style="margin-bottom:12px;border-left:4px solid ${raw?'var(--bad,#c0392b)':'var(--good,#2e7d32)'}"><b>${raw?'RAW P&amp;L shown (includes bad fills)':'CLEAN P&amp;L shown'}</b> · <span class="muted">${raw?'every closed paper position, including':'excludes the'} ${what}. Fills before the 4 Dec fix could use a stale book; flagged strategies carry a DATA ISSUE badge.</span> <button type="button" class="pill" id="pnltog" style="cursor:pointer">${raw?'Show clean P&amp;L':'Show raw P&amp;L'}</button></div>`;
+}
+function show(){
+  if(!lastData)return;render(kind==='overall'?pnlView(lastData):lastData);
+  if(kind!=='today'&&$('#main')){$('#main').insertAdjacentHTML('afterbegin',pnlBar(lastData));const b=$('#pnltog');if(b)b.onclick=()=>{pnlMode=pnlMode==='raw'?'clean':'raw';store.set('edge_pnl',pnlMode);show()}}
 }
 /* 4 Dec 2026 (user): click a column header to sort, in every table that has no sorter of its own. The choice is kept while the page refreshes. */
 const hdrSort=new Map();
@@ -141,7 +165,8 @@ const isNew=f=>{if(!f)return false;const d=(Date.parse(new Date(Date.now()+330*6
 /* 5 Dec 2026 (user): backtest edge mostly gone when priced on real stock futures (reports/cash_vs_futures_check_2026-12-05.md) */
 const WEAKF=['PUMP_FADE_SHORT','FRESH_SHORT_BUILD','MOMENTUM_12_1_FUT'];
 const weakTag=s=>WEAKF.includes(String((s&&(s.strategy||s.s))||'').split(' \u00b7 ')[0])?' <span class="pill weakf" title="On real futures prices its backtest shows little or no profit in at least one test period (checked 5 Dec 2026)">WEAK ON FUTURES PRICES</span>':'';
-const newTag=s=>(isNew(s.first)?` <span class="pill new" title="First paper trade on ${esc(s.first)}">NEW</span>`:'')+weakTag(s);
+const flagTag=s=>s.flagged?` <span class="pill warn" title="${NF.format(s.flagged)} position(s) flagged by the 4 Dec fill audit (stale-book / unverifiable fills).${s.raw_net!=null?' Raw net incl. them: '+rs(s.raw_net,1)+' over '+NF.format(s.raw_positions)+' positions.':' Figures shown are RAW (toggle at the top).'}">DATA ISSUE ${NF.format(s.flagged)}</span>`:'';   /* 12 Dec 2026 */
+const newTag=s=>(isNew(s.first)?` <span class="pill new" title="First paper trade on ${esc(s.first)}">NEW</span>`:'')+weakTag(s)+flagTag(s);
 /* 4 Dec 2026 (user): section of strategies that PASSED GRADUATION, after the cumulative chart; a badge for 7 calendar days from `grad_on` */
 const isGrad=s=>(s.positions||0)>=60&&(s.days||0)>=20&&s.pf!=null&&s.pf>=1.2;
 const daysLeft=f=>7-(Date.parse(new Date(Date.now()+330*60000).toISOString().slice(0,10))-Date.parse(f))/864e5;
@@ -329,7 +354,7 @@ async function loadTrades(){
   TR=await decrypt(await r.json(),pass);return TR;
 }
 function trTable(host){
-  const P=TR,ix=Object.fromEntries(P.cols.map((c,i)=>[c,i])),all=P.rows;
+  const P=trView(TR),ix=Object.fromEntries(P.cols.map((c,i)=>[c,i])),all=P.rows;
   const strats=[...new Set(all.map(r=>r[ix.strategy]))].sort();
   const days=all.map(r=>r[ix.day]);const mn=days[0],mx=days[days.length-1];
   const mkt=r=>ix.market!=null&&r[ix.market]?r[ix.market]:(/ · MCX /.test(r[ix.strategy])?'MCX':'NSE');
@@ -392,14 +417,14 @@ function stratDetail(s){const ser=[];let c=0;(s.daily||[]).forEach(d=>{c+=d[1];s
   return `<div class="dwrap"><div class="dh">${esc(dn(s.strategy))} · ${s.positions} positions · ${s.days} sessions</div>${chart(ser,{h:170})}${ser.length>1?monthBars(ser):''}
   ${TR?`<div class="dh">Where the charges went</div>${costSplit(TR,s.strategy)}<div class="dh">Latest trades</div><div class="tw2"><table class="dt"><thead><tr><th class="l">Date</th><th class="l">Instrument</th><th class="l">Side</th><th>Entry</th><th>Exit</th><th>Stop (SL)</th><th class="l">Why</th><th>Net</th></tr></thead><tbody>${tr.map(r=>`<tr><td class="l">${esc(r[ix.day])}</td><td class="l">${esc(r[ix.label]?r[ix.instrument]+' '+r[ix.label]:r[ix.instrument]||'')}</td><td class="l">${esc(r[ix.side])}</td><td>${px2(r[ix.entry])}</td><td>${px2(r[ix.exit])}</td><td>${slTxt({stop:r[ix.stop],stop_on:r[ix.stop_on]})}</td><td class="l muted">${esc(r[ix.reason]||'')}</td><td class="${tone(r[ix.net])}">${rs(r[ix.net],1)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="dn">Open “All trades” below once to see this strategy’s charges and latest trades here.</div>'}</div>`}
 function renderTrades(P){
-  TR=P;stale=false;asofTxt='through '+P.through;
-  $('#main').innerHTML=`<h1>All trades</h1><p class="sub">Every closed paper trade, ${NF.format(P.n)} rows (one per lot / leg; the Position column groups them) through ${esc(P.through)}. Filter, sort (click a column) and download.</p><div id="trbox"></div>`;
+  TR=P;stale=false;asofTxt='through '+P.through;const PV=trView(P);
+  $('#main').innerHTML=`<h1>All trades</h1><p class="sub">Every closed paper trade, ${NF.format(PV.n)} rows${PV.hidden?` (${NF.format(PV.hidden)} rows of fill-audit-flagged positions hidden in the clean view)`:''} (one per lot / leg; the Position column groups them) through ${esc(P.through)}. Filter, sort (click a column) and download.</p><div id="trbox"></div>`;
   trTable($('#trbox'));
 }
 let sortK='net',sortD=-1,passK=null,passD=-1;   // the graduated list keeps its own sort; null = newest graduation first
 function renderOverall(O){
   stale=false;asofTxt='through '+O.data_through;
-  const SA0=(O.strategies||[]).filter(s=>s.positions||s.open),SA=SA0.filter(s=>!s.live_mcx),S=SA.filter(s=>!isMcx(s)),SM=SA0.filter(isMcx);   /* 9 Dec 2026: MCX LIVE rows listed in the MCX table, never in any total */
+  const SA0=(O.strategies||[]).filter(s=>s.positions||s.open||s.flagged),SA=SA0.filter(s=>!s.live_mcx),S=SA.filter(s=>!isMcx(s)),SM=SA0.filter(isMcx);   /* 9 Dec 2026: MCX LIVE rows listed in the MCX table, never in any total */
   /* 9 Dec 2026: win % and PF from the exact sums in the payload (win_n / loss_n / win_sum / loss_sum, closed positions only), not from rounded averages */
   const ex=L=>L.every(s=>s.win_n!=null);
   const wN=L=>ex(L)?L.reduce((a,s)=>a+(s.win_n||0),0):L.reduce((a,s)=>a+(s.win_pct||0)*(s.positions||0)/100,0);
@@ -412,7 +437,7 @@ function renderOverall(O){
   const gw=gW(SA),gl=gL(SA);
   const ser=O.series||[];let peak=0,mdd=0;ser.forEach(x=>{peak=Math.max(peak,x[2]);mdd=Math.min(mdd,x[2]-peak)});
   const days=ser.map(x=>x[1]),bestD=days.length?Math.max(...days):null,worstD=days.length?Math.min(...days):null,posD=days.filter(x=>x>0).length;
-  const WAIT=(O.strategies||[]).filter(s=>!isMcx(s)&&!s.positions&&!s.open);
+  const WAIT=(O.strategies||[]).filter(s=>!isMcx(s)&&!s.positions&&!s.open&&!s.flagged);
   const secRows=id=>S.filter(s=>sectOf(s)===id),secWait=id=>WAIT.filter(s=>sectOf(s)===id);
   const counts={all:S.length+WAIT.length};TYPES.forEach(t=>counts[t.id]=secRows(t.id).length+secWait(t.id).length);
   if(curType!=='all'&&!counts[curType])curType='all';
@@ -521,6 +546,7 @@ function rulesPanel(s){const c=s.card||{};const lst=(a,ol)=>a&&a.length?`<${ol?'
    ${B('Holding time',`<p>${esc(c.holding||s.holding||'–')}</p>`)}
    ${c.money?B('Capital',`<p>${esc(c.money)}</p>`):''}
    ${B('Backtest claim and records',claimHtml(s),1)}
+   ${B('Backtest results',btHtml(s.bt),1)}
    ${c.doubts&&c.doubts.length?B('Doubts',lst(Array.isArray(c.doubts)?c.doubts:[c.doubts]),1):''}
    ${c.story?B('Story',`<p>${esc(Array.isArray(c.story)?c.story.join(' '):c.story)}</p>`,1):''}
    ${c.knobs?B('Settings',typeof c.knobs==='string'?`<p>${esc(c.knobs)}</p>`:lst(Array.isArray(c.knobs)?c.knobs.map(x=>typeof x==='string'?x:JSON.stringify(x)):Object.entries(c.knobs).map(([k,v])=>k+': '+(typeof v==='string'?v:JSON.stringify(v))))):''}
@@ -529,6 +555,33 @@ function rulesPanel(s){const c=s.card||{};const lst=(a,ol)=>a&&a.length?`<${ol?'
 /* 9 Dec 2026 (user): backtest claim + record links on every card. Links are paths in the research folder (not on this site), so they are shown as text. */
 function claimHtml(s){const L=Object.entries(s.links||{}).filter(([k,v])=>v&&typeof v==='string');
   return `<p>${s.claim?esc(s.claim):'<span class="faint">No backtest claim on record.</span>'}</p>${L.length?`<ul class="faint" style="margin-top:6px">${L.map(([k,v])=>`<li>${esc(k)}: <code>${esc(v)}</code></li>`).join('')}</ul>`:''}`}
+/* 13 Dec 2026 (user): "Backtest results" block = numbers that already exist in our research files (push_overall -> backtest_panel.py). Nothing is computed here. */
+function btHtml(b){if(!b)return '<p class="faint">No backtest data loaded for this strategy.</p>';
+  const pf=x=>x==null?'–':Number(x).toFixed(2),pc=x=>x==null?'–':Number(x).toFixed(1)+' %',n=x=>x==null?'–':NF.format(x);
+  const tb=(h,rows)=>`<div class="tw"><table class="bt" style="font-size:12.5px;margin:4px 0 8px"><thead><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const yn=v=>v?'<b class="good">passed</b>':'<b class="bad">failed</b>';let h='';
+  if(b.flags&&b.flags.length)h+=`<div class="chg" style="margin-bottom:8px">${b.flags.map(esc).join('<br>')}</div>`;
+  if(b.none)h+=`<p><b>${esc(b.none)}</b></p>`;
+  if(b.periods&&b.periods.length){h+=`<p class="muted">Our research test of this rule, split in time: <b>training</b> (older years, used to build the rule), <b>validation</b> (a later check) and the <b>final test</b> (recent years kept sealed until the end). Net is after charges and slippage.</p>`+
+    tb(['Period','Dates','Trades','Win rate','Profit factor','PF at double slippage','Net','Charges (in net)','Worst drop','Worst drop vs peak capital','Peak capital'],b.periods.map(p=>[esc(p.p),esc((p.span||'').replace('..',' → ')),n(p.n),pc(p.win),pf(p.pf),pf(p.pf2),`<span class="${tone(p.net)}">${rs(p.net,1)}</span>`,rs(p.costs),rs(p.dd),p.ddp==null?'–':p.ddp+' %',p.cap?cap(p.cap):'–']));
+    const cb=[...new Set(b.periods.map(p=>p.capb).filter(Boolean))];if(cb.length)h+=`<p class="faint">Peak capital basis: ${cb.map(esc).join('; ')}.</p>`}
+  if(b.dd_all!=null)h+=`<p class="faint">Worst drop over the whole test: ${rs(b.dd_all)}.</p>`;
+  if(b.stage1||b.stage2){h+='<ul>';
+    if(b.stage1)h+=`<li>Research gate, step 1 (training + validation rules, run ${esc(b.stage1.run||'')}): ${yn(b.stage1.passed)}${b.stage1.failed?' — failed: '+esc(b.stage1.failed.join(', ')):''}</li>`;
+    if(b.stage2)h+=`<li>Final exam on the sealed recent period (run ${esc(b.stage2.run||'')}): ${yn(b.stage2.passed)}${b.stage2.lane?' · route: '+esc(b.stage2.lane):''}${b.stage2.looks!=null?` · this sealed period had been looked at ${b.stage2.looks} time${b.stage2.looks==1?'':'s'} before`:''}${(b.stage2.rules||[]).length?'<ul>'+b.stage2.rules.map(r=>`<li>${esc(r[0])}: ${r[1]?'ok':'<b class="bad">not met</b>'} — ${esc(r[2])}</li>`).join('')+'</ul>':''}</li>`;
+    if(b.split)h+=`<li class="faint">Date split used: ${Object.entries(b.split).map(([k,v])=>esc(k)+' '+esc(v.replace('..',' → '))).join(' · ')}</li>`;
+    if(b.lot)h+=`<li class="faint">Size setting in the test: ${esc(b.lot)}</li>`;h+='</ul>'}
+  if(b.years&&b.years.length)h+=`<details style="margin:6px 0"><summary class="muted" style="cursor:pointer">Year by year (${b.years.length} years)</summary>${tb(['Year','Trades','Profit factor','Net'],b.years.map(y=>[y[0],n(y[1]),pf(y[2]),`<span class="${tone(y[3])}">${rs(y[3],1)}</span>`]))}</details>`;
+  const rec=(r,t)=>`<p style="margin-top:8px"><b>${t}</b>${r.window?' · '+esc(r.window.replace('..',' → ')):''}</p>`+tb(['Trades','Win rate','Profit factor (normal costs)','Profit factor (harsh costs)','Net','Worst drop','Result'],[[n(r.n)+(r.signals?` <span class="faint">of ${n(r.signals)} signals (${r.priced} % priced)</span>`:''),pc(r.win),pf(r.pf_a),pf(r.pf_b),`<span class="${tone(r.net)}">${rs(r.net,1)}</span>`,rs(r.dd),esc(r.verdict||'–')]])+(r.per?`<p class="faint">By period: ${esc(r.per)}</p>`:'')+(r.top3!=null?`<p class="faint">Share of net from the 3 best days: ${r.top3} %</p>`:'')+`<p class="faint">Costs: ${esc(r.cost||'')}. Verdict rule: holds = harsh-cost PF ≥ 1.15 with ≥ 30 trades; weak = 1.0–1.15 or fewer trades; fails = below 1.0.</p>`;
+  if(b.recent)h+=rec(b.recent,'Recent-data test (Sep 2024 onward, 11 / 13 Dec 2026)');
+  if(b.outside){if(b.outside.OLD)h+=rec(b.outside.OLD,'Our own check on older data (11 Dec 2026)');if(b.outside.RECENT)h+=rec(b.outside.RECENT,'Our own check on recent data (11 Dec 2026)')}
+  if(b.mcx_twin){const m=b.mcx_twin;h+=`<p style="margin-top:8px"><b>Bought-option version, MCX study (12 Dec 2026)</b> · option PF pooled ${pf(m.pooled_pf)} vs futures on the same trades ${pf(m.fut_same_pf)} (${esc(m.comparison||'')}${m.recommend!=null?', '+(m.recommend?'recommended':'not recommended'):''})</p>`+tb(['Window','Trades','Priced %','Option PF','Option net','Futures PF (same trades)','Peak premium'],m.windows.map(w=>[esc(w[0]),n(w[1]),w[2]==null?'–':w[2]+' %',pf(w[3]),`<span class="${tone(w[4])}">${rs(w[4],1)}</span>`,pf(w[5]),rs(w[6])]))}
+  if(b.notes&&b.notes.length)h+=`<ul style="margin-top:6px">${b.notes.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
+  if(b.ready)h+=`<p style="margin-top:6px">Ready-for-live check (${esc(b.ready.src||'')}): ${b.ready.ready?'<b class="good">ready</b>':'<b>not ready</b>'}${b.ready.why?' — '+esc(b.ready.why.join('; ')):''}</p>`;
+  if(b.audit){const a=b.audit,cl={A:'tested on data into 2026',B:'recent data but no sealed test',C:'tested only up to Sep 2024',D:'never backtested by us'}[a.cls]||'';
+    h+=`<p class="muted" style="margin-top:6px">Test-coverage audit, 11 Dec 2026: class ${esc(a.cls)}${cl?' ('+cl+')':''} · evidence: ${esc(a.evidence)} · recent test: ${esc(a.holdout)} · result: ${esc(a.verdict)}${a.flags?' · <b>note: '+esc(a.flags)+'</b>':''}</p>`}
+  h+=`<p class="faint" style="margin-top:6px">Profit factor = rupees won ÷ rupees lost (above 1 = made money). A backtest is history, not a promise.${b.stem?' Research file: <code>'+esc(b.stem)+'</code> (matched via '+esc(b.stem_from||'')+').':''}${b.src?' Sources: '+b.src.map(x=>'<code>'+esc(x)+'</code>').join(', ')+'.':''}</p>`;
+  return h}
 function scard(s,t){const run=/^running/.test(s.status||''),wait=/waiting|no trades/.test(s.status||''),op=openK.has(s.strategy);
   const pill=s.archived?`<span class="pill">archived ${esc((s.stopped||'').slice(0,10))}</span>`:`<span class="pill ${run?'good':wait?'warn':''}" title="${esc(s.status||'')}">${esc(run?'running':wait?(/^no trades/.test(s.status)?'no trades yet':'waiting'):s.status)}</span>`;
   return `<div class="scard x ${op?'open':''}" data-k="${esc(s.strategy)}" style="--tc:${t.color}" role="button" tabindex="0" aria-expanded="${op}"><h3><span>${esc(dn(s.strategy))}${s.archived?'':newTag(s)}</span>${pill}</h3><p>${esc(s.one_line||'No description card yet.')}</p><p class="faint" style="font-size:12px;margin-top:4px">Backtest: ${s.claim?esc(s.claim):'no claim on record'}${Object.keys(s.links||{}).length?' · records: '+Object.keys(s.links).map(esc).join(', '):''}</p>
