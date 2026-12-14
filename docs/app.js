@@ -279,6 +279,7 @@ async function loadIdx(){try{const r=await fetch(await dataUrl(FILES.today,false
 function renderToday(T){
   if(T&&T.indices)IDX={indices:T.indices,asof:T.indices_asof};
   const SA=(T.strategies||[]).map(s=>({...s,day:s.net+(s.marked?s.unreal:0)})),S=SA.filter(s=>!isMcx(s)),SM=SA.filter(isMcx);
+  {const _st=sameToday(T,SA);SA.forEach(s=>{s.same_trade=_st[s.strategy]||[]});IDS=ideaSizes(S)}   /* 14 Dec 2026: idea groups */
   const mcxSet=new Set(SM.map(s=>s.strategy)),trIsMcx=t=>t.market==='MCX'||mcxSet.has(t.strategy);
   const nseDay=S.reduce((a,s)=>a+s.day,0),mcxDay=SM.reduce((a,s)=>a+s.day,0);
   const IST=new Date(Date.now()+ (new Date().getTimezoneOffset()+330)*60000),todayIso=IST.toISOString().slice(0,10);
@@ -297,6 +298,7 @@ function renderToday(T){
   <div class="tiles">${tile('Closed positions',NF.format(T.closed),`${SA.filter(trdT).length} strategies traded today · ${SA.filter(hldT).length} holding from earlier (NSE + MCX)`)}${tile('Open positions',NF.format(T.open_total),T.open_total?`${T.marked} of ${T.open_total} priced${S.reduce((a,s)=>a+(s.open||[]).filter(p=>p.price_state==='last').length,0)?' · some at last price':''}`:'none open')}${tile('Capital behind today',cap(T.capital_total),'sum of each strategy’s own need; they rarely peak together')}${tile('Strategies traded today',NF.format(SA.filter(trdT).length),groups.filter(g=>g.trd).map(g=>g.t.short+' '+g.trd).join(' · ')+(SM.filter(trdT).length?' · MCX '+SM.filter(trdT).length:'')+(SA.filter(hldT).length?` · plus ${SA.filter(hldT).length} only holding carried positions`:''))}</div>
   ${riskPanel(SA,T)}
   ${snapsBlock(T)}
+  ${ideasBlock(S,s=>s.day,T)}
   <h2>By section <span class="aside">click a card to show only that section</span></h2>
   <div class="types">${groups.map(g=>`<button class="tcard ${curType===g.t.id?'on':''}" data-t="${g.t.id}" style="--tc:${g.t.color}"><div class="n">${esc(g.t.label)}<small>${g.trd} traded · ${g.hold} holding · ${g.idle} idle</small></div><div class="pl ${tone(g.day)}">${rs(g.day,1)}</div><div class="meta">${g.closed} closed · ${g.open} open · capital ${cap(g.cap)}</div></button>`).join('')}</div>
   <div class="tools"><div class="seg" id="seg"></div><input id="q" type="search" placeholder="Search strategy…" aria-label="Search strategy"><span class="grow"></span><span class="muted" style="font-size:12px">click a row for its positions</span></div>
@@ -305,7 +307,7 @@ function renderToday(T){
   ${noTrade(T,SA)}
   <p class="note">${esc(T.note||'')} Every strategy row is placed in one section by what it actually trades: <b>option buying</b> = bought calls / puts; <b>futures long / short / long + short</b> = futures by direction; <b>swing</b> = held past the day it opened (futures or bought options); <b>option selling</b> = sold calls / puts (also when held overnight); <b>MCX</b> = commodities, own table. Each variation (index, futures leg, options leg) is its own row. The section subtotals add up to the NSE total. Capital = margin estimate plus a safety cushion (“est.” = from the backtest because the strategy has no paper trades yet).</p>`;
   const THEAD='<thead><tr><th class="l">Strategy</th><th>Capital</th><th>Closed</th><th>Booked</th><th>Open</th><th>Open P&amp;L</th><th>Day so far</th></tr></thead>';
-  const tRow=(s,col,mx,bw)=>{const o=(s.open||[]).length,isOpen=openSet.has(s.strategy),hasD=o||s.closed||(s.notes||[]).length;return `<tr class="row ${hasD?'xrow':''} ${isOpen?'isopen':''}" data-s="${esc(s.strategy)}"><td class="l"><div class="sname" style="--tc:${col}"><span class="caret">${hasD?(isOpen?'▾':'▸'):''}</span><span class="sd"></span><span>${esc(dn(s.strategy))}${newTag(s)}${holdPill(s)}${bwTag(s,bw||{})}</span></div></td>
+  const tRow=(s,col,mx,bw)=>{const o=(s.open||[]).length,isOpen=openSet.has(s.strategy),hasD=o||s.closed||(s.notes||[]).length;return `<tr class="row ${hasD?'xrow':''} ${isOpen?'isopen':''}" data-s="${esc(s.strategy)}"><td class="l"><div class="sname" style="--tc:${col}"><span class="caret">${hasD?(isOpen?'▾':'▸'):''}</span><span class="sd"></span><span>${esc(dn(s.strategy))}${newTag(s)}${holdPill(s)}${bwTag(s,bw||{})}${ideaTag(s)}</span></div></td>
        <td>${s.capital?cap(s.capital)+(s.capital_basis==='estimate'?' <span class="faint">est.</span>':''):'–'}</td><td>${s.closed||'–'}</td><td class="${tone(s.net)}">${s.closed?rs(s.net,1):'–'}</td>
        <td>${o||'–'}</td><td>${openPnl(s)}</td>
        <td class="${tone(s.day)}" style="font-weight:650">${(s.closed||s.marked)?rs(s.day,1):'–'}<i class="bar" style="width:${Math.abs(s.day)/mx*70}px;background:var(--${s.day>=0?'good':'bad'});opacity:.7"></i></td></tr>`+(isOpen&&hasD?`<tr class="det"><td colspan="7" class="l">${detail(s,T)}</td></tr>`:'')};
@@ -335,6 +337,31 @@ function renderToday(T){
   $('#trades').innerHTML=trT((T.trades||[]).filter(t=>!trIsMcx(t)));
 }
 
+/* 14 Dec 2026 (user, day analysis item 4): IDEA GROUPS. Twin / variant rows (futures + option twin, _SKIP_RESULTS copies, OI_BUILDUP timing variants ...)
+   trade one signal family. Display only: every row and every total is unchanged (a twin is a real separate paper position and its P&L counts).
+   Same rule as strategy_types.idea() (Overall rows carry s.idea from build_data; Today rows use ideaOf). */
+const IDEA_MAP={OI_BUILDUP_OPTIONS:'OI_BUILDUP',OI_BUILDUP_MIN03:'OI_BUILDUP',OI_BUILDUP_1015_1R:'OI_BUILDUP',VBS_SKIP_EXPIRY_WEEK:'VOLUME_BREAKDOWN',VBS_SKIP_EXPIRY_PUTS:'VOLUME_BREAKDOWN',GAP_LAGGARD_BOUNCE:'GAP_LAGGARD',CAPITULATION_LONG:'CAPITULATION',S4094H_STOCK_EXPIRY_CONDOR:'S4094_STOCK_EXPIRY_STRANGLE',S4146H_STOCK_OTM_CALL_SELL_HEDGED:'S4146_STOCK_OTM_CALL_SELL'};
+const IDEA_SUF=['_CALLS','_PUTS','_OPTIONS','_OPT','_FUT','_SKIP_RESULTS','_2LOT','_ADD','_MON_THU','_WINGS','_SHORT'];
+function ideaOf(n){let k=String(n||'').split(' · ')[0].toUpperCase();if(IDEA_MAP[k])return IDEA_MAP[k];for(;;){const s=IDEA_SUF.find(x=>k.endsWith(x)&&k.length>x.length+3);if(!s)return IDEA_MAP[k]||k;k=k.slice(0,-s.length)}}
+const ideaKey=s=>s.idea||ideaOf(s.strategy);
+let IDS={};
+function ideaSizes(S){const m={};S.forEach(s=>{const k=ideaKey(s);m[k]=(m[k]||0)+1});return m}
+function ideaTag(s){const k=ideaKey(s),n=IDS[k]||1,st=s.same_trade||[];let h='';
+  if(n>1)h+=` <span class="pill" title="Idea group: ${n} rows trade the same signal family. Each row is its own paper position and counts in the totals, but they are not independent evidence.">idea ${esc(k)} · ${n} rows</span>`;
+  if(st.length)h+=` <span class="pill warn" title="${esc(st.map(x=>x[1]+' % of the positions of this row are the identical trade in '+dn(x[0])).join('; '))}">same signal</span>`;return h}
+function sameToday(T,S){const by={};(T.trades||[]).forEach(t=>{(by[t.strategy]=by[t.strategy]||new Set()).add([t.instrument,t.label,t.side].join('|'))});
+  const out={};S.forEach(a=>{const A=by[a.strategy];if(!A||!A.size)return;S.forEach(b=>{if(a===b||ideaKey(a)!==ideaKey(b))return;const B=by[b.strategy];if(!B)return;let n=0;A.forEach(x=>{if(B.has(x))n++});const sh=Math.round(100*n/A.size);if(sh>=50)(out[a.strategy]=out[a.strategy]||[]).push([b.strategy,sh])})});return out}
+function sigToday(T,R){const names=new Set(R.map(s=>s.strategy)),sg=new Set();(T.trades||[]).forEach(t=>{if(!names.has(t.strategy))return;const pe=/PE$/.test(String(t.label||'')),bull=pe?t.side!=='LONG':t.side==='LONG';sg.add(t.instrument+'|'+bull)});return sg.size}
+function ideasBlock(S,f,T){const g={};S.forEach(s=>{(g[ideaKey(s)]=g[ideaKey(s)]||[]).push(s)});
+  const G=Object.entries(g).filter(([k,v])=>v.length>1).map(([k,v])=>({k,v,tot:v.reduce((a,s)=>a+(f(s)||0),0),pos:v.reduce((a,s)=>a+((T?s.closed:s.positions)||0),0)})).filter(x=>x.pos||x.v.some(s=>f(s)))
+    .sort((a,b)=>Math.abs(b.tot)-Math.abs(a.tot));
+  if(!G.length)return '';
+  const note=x=>{const sg=T?sigToday(T,x.v):x.v[0].idea_signals;return sg!=null&&x.pos?`${x.v.length} rows = ${NF.format(sg)} signal${sg===1?'':'s'}${T?' today':''} (${NF.format(x.pos)} positions)`:`${x.v.length} rows`};
+  const mem=s=>`<tr class="row"><td class="l">${esc(dn(s.strategy))}${(s.same_trade||[]).length?` <span class="pill warn" title="${esc((s.same_trade||[]).map(x=>x[1]+' % identical to '+dn(x[0])).join('; '))}">same signal</span>`:''}</td><td>${(T?s.closed:s.positions)||0}</td><td class="${tone(f(s))}">${rs(f(s),1)}</td></tr>`;
+  return `<h2>Idea groups <span class="aside">twin and variant rows of one signal, shown together</span></h2>
+  <p class="note" style="margin-top:0">The totals on this page count every row: a twin is a separate paper position and its P&amp;L is real. But rows of one idea trade the same signal, so they move together and are <b>not</b> extra diversification; judge evidence per idea, not per row. “Same signal” = the identical trade (same day, contract and side) in another row of the group.</p>
+  <div class="tw">${G.map(x=>`<details class="ig" style="border-bottom:1px solid var(--line);padding:6px 2px"><summary style="cursor:pointer;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap"><b>${esc(x.k)}</b><span class="muted">${note(x)}${x.v.some(s=>(s.same_trade||[]).length)?' · includes identical trades':''}</span><span class="grow" style="flex:1"></span><span>combined ${T?'day':'net'} <b class="${tone(x.tot)}">${rs(x.tot,1)}</b></span></summary>
+    <table style="margin-top:6px"><thead><tr><th class="l">Row</th><th>${T?'Closed':'Positions'}</th><th>${T?'Day so far':'Net P&amp;L'}</th></tr></thead><tbody>${x.v.slice().sort((a,b)=>(f(b)||0)-(f(a)||0)).map(mem).join('')}</tbody></table></details>`).join('')}</div>`}
 /* ---------- OVERALL ---------- */
 /* 20 Nov 2026: per-strategy curve, drawdown, graduation progress and futures-vs-option twins (all from the existing overall payload) */
 function cumOf(s){let c=0;return (s.daily||[]).map(d=>c+=d[1])}
@@ -438,6 +465,7 @@ function renderOverall(O){
   const gL=L=>ex(L)?L.reduce((a,s)=>a+(s.loss_sum||0),0):L.reduce((a,s)=>a+(1-(s.win_pct||0)/100)*s.positions*Math.abs(s.avg_loss||0),0);
   const mTot=L0=>{const L=L0.filter(s=>!s.live_mcx);const p=L.reduce((a,s)=>a+(s.positions||0),0),w=wN(L);return {n:L.length,pos:p,net:L.reduce((a,s)=>a+(s.net||0),0),gross:L.reduce((a,s)=>a+(s.gross||0),0),costs:L.reduce((a,s)=>a+(s.costs||0),0),win:p?100*w/p:null}};
   const TN=mTot(S),TM=mTot(SM);
+  IDS=ideaSizes(S);   /* 14 Dec 2026: idea groups (rows on screen) */
   const totLine=(x,lbl)=>`<div class="totl"><b>${lbl}</b> · ${x.n} strateg${x.n===1?'y':'ies'} · ${NF.format(x.pos)} positions · net <b class="${tone(x.net)}">${rs(x.net,1)}</b> · win rate ${pct(x.win,1)} · charges ${rs(x.costs)}</div>`;
   const wins=wN(SA),pos=SA.reduce((a,s)=>a+s.positions,0);
   const gw=gW(SA),gl=gL(SA);
@@ -460,6 +488,7 @@ function renderOverall(O){
   <h2>By month</h2>${monthBars(ser)}
   <h2>Daily P&amp;L calendar <span class="aside">green = profit, red = loss · click or tap a day for its P&amp;L</span></h2><div id="calw">${calendar(ser)}</div>
   ${twins(SA)}
+  ${ideasBlock(S,s=>s.net)}
   <h2>NSE strategies by section <span class="aside">click a column to sort, click a row for its curve, months and trades</span></h2>
   ${totLine(TN,'NSE')}
   <div class="tools"><div class="seg" id="seg"></div><input id="q" type="search" placeholder="Search strategy or section…" aria-label="Search strategy or section"></div>
@@ -482,7 +511,7 @@ function renderOverall(O){
       const badge=pz?(fresh?` <span class="pill new" title="Passed graduation on ${esc(s.grad_on)}; the badge stays 7 days">NEW</span>`:''):newTag(s);
       const sub=pz?(s.grad_on?`<small>passed ${esc(s.grad_on)}${fresh?` · badge ${left} more day${left===1?'':'s'}`:''}</small>`:''):(s.status&&!/^running/.test(s.status)?`<small>${esc(s.status)}</small>`:'');
       const extra=pz&&s.card?`<div class="dwrap">${rulesPanel(s)}</div>`:'';
-      const html=`<tr class="row xrow ${op?'isopen':''}" data-s="${esc(key)}"><td class="l"><div class="sname" style="--tc:${t.color}"><span class="caret">${op?'▾':'▸'}</span><span class="sd"></span><span>${esc(dn(s.strategy))}${badge}${bwTag(s,bw)}${sub}</span></div></td><td class="l">${tpill(s)}</td>
+      const html=`<tr class="row xrow ${op?'isopen':''}" data-s="${esc(key)}"><td class="l"><div class="sname" style="--tc:${t.color}"><span class="caret">${op?'▾':'▸'}</span><span class="sd"></span><span>${esc(dn(s.strategy))}${badge}${bwTag(s,bw)}${ideaTag(s)}${sub}</span></div></td><td class="l">${tpill(s)}</td>
       <td>${s.capital?cap(s.capital)+(s.capital_basis==='estimate'?' <span class="faint">est.</span>':''):'–'}</td><td>${s.positions||0}</td><td>${s.win_pct==null?'–':pct(s.win_pct,0)}</td><td>${s.pf==null?'–':s.pf}</td><td class="${tone(s.net)}" style="font-weight:650">${rs(s.net,1)}</td><td>${spark(s)}</td><td class="bad">${rs(ddOf(s))}</td><td class="${tone(roc)}">${roc==null?'–':(roc>0?'+':'')+roc.toFixed(1)+'%'}</td><td>${rs(s.costs)}</td><td>${s.days||0} <span class="faint">(${s.pos_days||0}+)</span></td><td class="good">${s.best_day>0?rs(s.best_day):'–'}</td><td class="bad">${s.worst_day<0?rs(s.worst_day):'–'}</td><td>${grad(s)}</td></tr>`+(op?`<tr class="det"><td colspan="15" class="l" data-det="${esc(s.strategy)}">${extra}${s.positions||s.open?stratDetail(s):''}</td></tr>`:'');
       return html}
     const mkHead=(k,d)=>`<thead><tr>${COLS.map(c=>`<th class="sortable ${c[2]||''}" data-k="${c[0]}">${c[1]}${k===c[0]?(d<0?' ▾':' ▴'):''}</th>`).join('')}</tr></thead>`;
