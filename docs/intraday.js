@@ -125,6 +125,82 @@ function notesBlock(){
   <li>Open positions are shown without a P&amp;L until they close.</li>
   ${(P.issues||[]).map(x=>`<li class="bad">${esc(x)}</li>`).join('')}</ul>`;
 }
+
+/* ---------- richer analytics (15 Dec 2026, user: "improve the page, it looks very simple"); all computed here from the closed trades and days in the payload ---------- */
+const sum=a=>a.reduce((x,y)=>x+y,0);
+const hm=s=>{const [h,m,x]=String(s||'0:0:0').split(':').map(Number);return h*3600+m*60+(x||0)};
+function stats(){
+  const C=P.trades.filter(t=>t.status==='CLOSED'&&t.net!=null),W=C.filter(t=>t.net>0),Ls=C.filter(t=>t.net<=0);
+  const gw=sum(W.map(t=>t.net)),gl=-sum(Ls.map(t=>t.net)),D=P.days;
+  let pk=P.head.capital,mdd=0,ddNow=0;D.forEach(d=>{pk=Math.max(pk,d.balance);const dd=d.balance-pk;mdd=Math.min(mdd,dd);ddNow=dd});
+  const best=C.slice().sort((a,b)=>b.net-a.net)[0],worst=C.slice().sort((a,b)=>a.net-b.net)[0];
+  const dn=D.map(d=>d.net),bd=D.slice().sort((a,b)=>b.net-a.net)[0],wd=D.slice().sort((a,b)=>a.net-b.net)[0];
+  let streak=0,mxW=0,mxL=0,cw=0,cl=0;C.forEach(t=>{if(t.net>0){cw++;cl=0}else{cl++;cw=0}mxW=Math.max(mxW,cw);mxL=Math.max(mxL,cl)});
+  const hold=C.map(t=>hm(t.exit_time)-hm(t.entry_time)).filter(x=>x>=0);
+  return {n:C.length,wins:W.length,wr:C.length?W.length/C.length*100:null,pf:gl>0?gw/gl:(gw>0?Infinity:null),avgW:W.length?gw/W.length:null,avgL:Ls.length?-gl/Ls.length:null,
+   exp:C.length?sum(C.map(t=>t.net))/C.length:null,best,worst,bd,wd,mdd,ddNow,mxW,mxL,hold:hold.length?sum(hold)/hold.length/60:null,
+   chPct:P.head.gross>0?P.head.charges/P.head.gross*100:null,posDays:dn.filter(x=>x>0).length,negDays:dn.filter(x=>x<0).length,
+   deployed:C.length?Math.max(...Object.values(C.reduce((m,t)=>{m[t.date]=Math.max(m[t.date]||0,t.entry_price*t.qty);return m},{}))):null};
+}
+const kv=(k,v,s,c)=>`<div class="tile"><div class="k">${k}</div><div class="v ${c||''}" style="font-size:20px">${v}</div><div class="s">${s||''}</div></div>`;
+function statBlock(){
+  const S=stats();if(!S.n)return '<div class="empty sm">The performance figures appear after the first closed trade.</div>';
+  const f=x=>x==null?'–':x===Infinity?'∞':x.toFixed(2);
+  return `<div class="tiles">${kv('Win rate',S.wr==null?'–':S.wr.toFixed(0)+' %',`${S.wins} of ${S.n} trades`)}${kv('Profit factor',f(S.pf),'money won ÷ money lost, after charges',S.pf>=1?'good':'bad')}
+  ${kv('Average winner',rs(S.avgW,1),'after charges','good')}${kv('Average loser',rs(S.avgL,1),'after charges','bad')}${kv('Expectancy',rs(S.exp,1),'average result per trade',tone(S.exp))}
+  ${kv('Best trade',rs(S.best.net,1),esc((S.best.symbol||'').replace(/^\w+:/,''))+' · '+fd(S.best.date),'good')}${kv('Worst trade',rs(S.worst.net,1),esc((S.worst.symbol||'').replace(/^\w+:/,''))+' · '+fd(S.worst.date),'bad')}
+  ${kv('Best day',S.bd?rs(S.bd.net,1):'–',S.bd?fd(S.bd.date):'',S.bd&&S.bd.net>0?'good':'')}${kv('Worst day',S.wd?rs(S.wd.net,1):'–',S.wd?fd(S.wd.date):'',S.wd&&S.wd.net<0?'bad':'')}
+  ${kv('Biggest fall',rs(S.mdd,1),`from a peak balance · now ${rs(S.ddNow,1)} below it`,S.mdd<0?'bad':'')}${kv('Winning / losing days',`${S.posDays} / ${S.negDays}`,'days closed in profit / loss')}
+  ${kv('Longest run',`${S.mxW} wins · ${S.mxL} losses`,'in a row')}${kv('Average time in trade',S.hold==null?'–':S.hold<60?S.hold.toFixed(0)+' min':(S.hold/60).toFixed(1)+' h','entry to exit')}
+  ${kv('Charges vs gross',S.chPct==null?'–':S.chPct.toFixed(1)+' %','of the gross profit goes in charges')}${kv('Biggest premium out at once',S.deployed==null?'–':rs(S.deployed),`${(S.deployed/P.head.capital*100).toFixed(1)} % of the capital`)}</div>`;
+}
+function calBlock(){
+  if(!P.days.length)return '';
+  const m=new Map(P.days.map(d=>[d.date,d])),first=new Date(P.days[0].date+'T00:00:00Z'),last=new Date(P.days[P.days.length-1].date+'T00:00:00Z');
+  const mx=Math.max(1,...P.days.map(d=>Math.abs(d.net))),cells=[];
+  const st=new Date(first);st.setUTCDate(st.getUTCDate()-((st.getUTCDay()+6)%7));
+  for(let d=new Date(st);d<=last;d.setUTCDate(d.getUTCDate()+1)){const k=d.toISOString().slice(0,10),x=m.get(k),wk=d.getUTCDay()%6===0;
+    if(wk)continue;
+    const a=x?Math.min(1,.25+Math.abs(x.net)/mx*.75):0,bg=x?(x.net>=0?`rgba(34,160,90,${a})`:`rgba(220,70,60,${a})`):'var(--surface)';
+    cells.push(`<div title="${fd(k)}${x?': '+rs(x.net,1)+' · '+x.closed+' trades':''}" style="aspect-ratio:1.5;border:1px solid var(--line);border-radius:6px;background:${bg};display:flex;flex-direction:column;justify-content:center;align-items:center;font-size:11px;min-width:0"><span class="muted" style="font-size:10px">${d.getUTCDate()} ${MON[d.getUTCMonth()]}</span>${x?`<b style="font-size:12px">${rs(x.net,1)}</b>`:''}</div>`)}
+  return `<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px"><div class="muted" style="grid-column:1/-1;display:grid;grid-template-columns:repeat(5,1fr);font-size:11px;text-align:center"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span></div>${cells.join('')}</div>`;
+}
+function bars(rows,fmt){ /* rows: [label, value] ; centred horizontal bars */
+  if(!rows.length)return '';const mx=Math.max(1,...rows.map(r=>Math.abs(r[1])));
+  return `<div style="display:grid;gap:6px">${rows.map(r=>`<div style="display:grid;grid-template-columns:minmax(80px,150px) 1fr 90px;gap:8px;align-items:center;font-size:13px"><span class="muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r[0])}</span>
+   <div style="position:relative;height:14px;background:var(--surface);border-radius:4px"><div style="position:absolute;top:0;bottom:0;${r[1]>=0?'left:50%':'right:50%'};width:${Math.abs(r[1])/mx*50}%;background:${r[1]>=0?'var(--good)':'var(--bad)'};border-radius:4px"></div><div style="position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--faint)"></div></div>
+   <b class="${tone(r[1])}" style="text-align:right">${fmt?fmt(r[1]):rs(r[1],1)}</b></div>`).join('')}</div>`;
+}
+function patternBlock(){
+  const C=P.trades.filter(t=>t.status==='CLOSED'&&t.net!=null);if(!C.length)return '';
+  const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],byW={},byH={},byR={},byI={};
+  C.forEach(t=>{const w=WD[new Date(t.date+'T00:00:00Z').getUTCDay()],h=String(t.entry_time).slice(0,2)+':00',r=t.reason||'?',i=t.instrument||'?';
+    byW[w]=(byW[w]||0)+t.net;byH[h]=(byH[h]||0)+t.net;byR[r]=(byR[r]||0)+t.net;byI[i]=(byI[i]||0)+t.net});
+  const ent=o=>Object.entries(o).sort((a,b)=>a[0]<b[0]?-1:1);
+  const box=(t,b)=>`<div class="card pad"><h3 style="margin:0 0 8px;font-size:14px">${t}</h3>${b}</div>`;
+  return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px">${box('Net P&amp;L by weekday',bars(['Mon','Tue','Wed','Thu','Fri'].filter(w=>byW[w]!=null).map(w=>[w,byW[w]])))}
+  ${box('Net P&amp;L by entry hour (IST)',bars(ent(byH)))}${box('Net P&amp;L by exit reason',bars(ent(byR).sort((a,b)=>b[1]-a[1])))}${box('Net P&amp;L by index',bars(ent(byI)))}</div>`;
+}
+function partnerChart(){
+  if(P.days.length<2)return '';
+  const W=1000,H=180,pl=8,pr=8,pt=14,pb=24,D=P.days,v=D.map(d=>d.cum_net).concat([0]),lo=Math.min(...v),hi=Math.max(...v),r=(hi-lo)||1,X=i=>pl+i*(W-pl-pr)/(D.length-1),Y=x=>pt+(1-(x-lo)/r)*(H-pt-pb);
+  const bw=(W-pl-pr)/D.length*.6;
+  return `<div class="card chart pad" style="margin-top:12px"><div class="legend" style="margin-bottom:6px"><span><i style="background:var(--accent)"></i>Cumulative net P&amp;L (account)</span><span><i style="background:var(--good)"></i>Day profit</span><span><i style="background:var(--bad)"></i>Day loss</span></div>
+  <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily and cumulative net P&L"><line x1="${pl}" x2="${W-pr}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--faint)"/>
+  ${D.map((d,i)=>{const y0=Y(0),y1=Y(Math.min(0,d.net)),h=Math.abs(Y(d.net)-y0);return `<rect x="${X(i)-bw/2}" y="${d.net>=0?Y(d.net):y0}" width="${bw}" height="${Math.max(1,h)}" fill="${d.net>=0?'var(--good)':'var(--bad)'}" opacity=".45"><title>${fd(d.date)}: ${rs(d.net,1)}</title></rect>`}).join('')}
+  <path d="${D.map((d,i)=>`${i?'L':'M'}${X(i).toFixed(1)} ${Y(d.cum_net).toFixed(1)}`).join(' ')}" fill="none" stroke="var(--accent)" stroke-width="2.4"/></svg></div>`;
+}
+function openBlock(){
+  const O=P.trades.filter(t=>t.status!=='CLOSED');
+  if(!O.length)return '<div class="empty sm">No open position right now.</div>';
+  return `<div class="tw"><table><thead><tr><th class="l">Contract</th><th class="l">Strategy</th><th>Qty</th><th>Bought at</th><th>Premium out</th><th class="l">Since</th></tr></thead><tbody>${O.map(t=>`<tr><td class="l">${esc((t.symbol||'').replace(/^\w+:/,''))}</td><td class="l">${esc((t.strategy||'').replace(/_/g,' '))}</td><td>${qn(t.qty)}</td><td>${rs2(t.entry_price)}</td><td>${rs(t.entry_price*t.qty)}</td><td class="l">${fd(t.date)} ${esc(t.entry_time)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function monthBlock(){
+  const M={};P.days.forEach(d=>{const k=d.date.slice(0,7);const m=M[k]||(M[k]={d:0,t:0,g:0,c:0,n:0});m.d++;m.t+=d.closed;m.g+=d.gross;m.c+=d.charges;m.n+=d.net});
+  const R=Object.entries(M);if(!R.length)return '';
+  return `<div class="tw"><table><thead><tr><th class="l">Month</th><th>Days</th><th>Trades</th><th>Gross</th><th>Charges</th><th>Net</th>${P.partners.map(p=>`<th>${esc(p.name)}</th>`).join('')}</tr></thead><tbody>${R.map(([k,m])=>`<tr><td class="l">${fm(k)}</td><td>${m.d}</td><td>${m.t}</td><td class="${tone(m.g)}">${rs(m.g,1)}</td><td>${rs(m.c)}</td><td class="${tone(m.n)}"><b>${rs(m.n,1)}</b></td>${P.partners.map(p=>`<td class="${tone(m.n)}">${rs(m.n*p.share,1)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+
 function draw(){
   const h=P.head,y=scrollY;
   $('#main').innerHTML=`<h1>Intraday Trading</h1><p class="sub">Real money · live strategies in the Fyers account · Rs 6,00,000 shared 50 / 50 · ledger from ${fd(h.start)} · built ${fdt(P.built)}</p>
@@ -133,7 +209,7 @@ function draw(){
   <div class="tiles">${tile('Capital',rs(h.capital),P.partners.map(p=>`${esc(p.name)} ${rs(p.capital)}`).join(' · '))}${tile('Gross P&amp;L',`<span class="${tone(h.gross)}">${rs(h.gross,1)}</span>`,'before charges')}
   ${tile('Charges',rs(h.charges),'brokerage, STT, exchange, GST, …')}${tile('Net P&amp;L',`<span class="${tone(h.net)}">${rs(h.net,1)}</span>`,`${pc(h.return_pct,true,2)} on the capital`)}
   ${tile('Trades',`${h.trades}`,`${h.wins} winners · ${h.days} trading day${h.days===1?'':'s'}${h.open_positions?` · ${h.open_positions} open`:''}`)}</div>
-  ${sec('part','Partners','50 / 50',partnerBlock())}${sec('days','Day by day','',dayBlock())}${sec('trades','Trades','',tradeBlock())}${sec('charges','Charges','',chargeBlock())}${sec('notes','Notes','',notesBlock())}`;
+  ${sec('part','Partners','50 / 50',partnerBlock())}${sec('perf','How it is performing','after all charges',statBlock())}${sec('cal','Calendar','each box is one trading day',calBlock()||'<div class="empty sm">The calendar fills in from the first trading day.</div>')}${sec('openp','Open positions','',openBlock())}${sec('days','Day by day','',dayBlock()+partnerChart())}${sec('pat','When it makes and loses money','',patternBlock()||'<div class="empty sm">Patterns appear after the first closed trade.</div>')}${sec('mon','Month by month','',monthBlock()||'<div class="empty sm">Fills in from the first trading day.</div>')}${sec('trades','Trades','',tradeBlock())}${sec('charges','Charges','',chargeBlock())}${sec('notes','Notes','',notesBlock())}`;
   scrollTo(0,y);
   $('#stabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{strat=b.dataset.v;draw()});
   $('#main').querySelectorAll('tr.xrow').forEach(tr=>tr.onclick=()=>{const k=tr.dataset.id;openT.has(k)?openT.delete(k):openT.add(k);draw()});
