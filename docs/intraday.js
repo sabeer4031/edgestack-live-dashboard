@@ -122,7 +122,7 @@ function notesBlock(){
   return `<ul class="note" style="padding-left:18px"><li>Capital ${rs(P.head.capital)}: ${P.partners.map(p=>`${esc(p.name)} ${rs(p.capital)}`).join(', ')}. Profit and loss are split ${P.partners.map(p=>(p.share*100).toFixed(0)).join(' / ')} after charges. The ledger starts on ${fd(P.head.start)}; trades before that date are not counted.</li>
   <li>Source of the trades: every real order the live engines placed (the file of live orders). Fills are the real Fyers fill prices, not the paper prices.</li>
   <li>Charges: after the day's Fyers contract note is read from the email, every charge on it is shared over the strategy trades (brokerage per order, STT on the sell value, exchange / SEBI / clearing on turnover, GST on those, stamp duty on the buy value). A day without its note yet shows an <b>estimate</b> and is corrected automatically when the note arrives.</li>
-  <li>Open positions are shown without a P&amp;L until they close.</li>
+  <li>Open positions show a live price and an estimated open P&amp;L; it only counts in the totals once the position closes.</li>
   ${(P.issues||[]).map(x=>`<li class="bad">${esc(x)}</li>`).join('')}</ul>`;
 }
 
@@ -193,7 +193,8 @@ function partnerChart(){
 function openBlock(){
   const O=P.trades.filter(t=>t.status!=='CLOSED');
   if(!O.length)return '<div class="empty sm">No open position right now.</div>';
-  return `<div class="tw"><table><thead><tr><th class="l">Contract</th><th class="l">Strategy</th><th>Qty</th><th>Bought at</th><th>Premium out</th><th class="l">Since</th></tr></thead><tbody>${O.map(t=>`<tr><td class="l">${esc((t.symbol||'').replace(/^\w+:/,''))}</td><td class="l">${esc((t.strategy||'').replace(/_/g,' '))}</td><td>${qn(t.qty)}</td><td>${rs2(t.entry_price)}</td><td>${rs(t.entry_price*t.qty)}</td><td class="l">${fd(t.date)} ${esc(t.entry_time)}</td></tr>`).join('')}</tbody></table></div>`;
+  const u=P.head.unreal_net,k=P.head.unreal_known;
+  return `<div class="tw"><table><thead><tr><th class="l">Contract</th><th class="l">Strategy</th><th>Qty</th><th>Bought at</th><th>Price now</th><th>Open P&amp;L</th><th>Premium out</th><th class="l">Since</th></tr></thead><tbody>${O.map(t=>`<tr><td class="l">${esc((t.symbol||'').replace(/^\w+:/,''))}</td><td class="l">${esc((t.strategy||'').replace(/_/g,' '))}</td><td>${qn(t.qty)}</td><td>${rs2(t.entry_price)}</td><td>${t.mark!=null?`${rs2(t.mark)}<br><small>${t.mark_age}s old</small>`:'<small>no price</small>'}</td><td class="${t.mark!=null?tone(t.unreal_net):''}">${t.mark!=null?`<b>${rs(t.unreal_net,0)}</b><br><small>gross ${rs(t.unreal_gross,0)}</small>`:'-'}</td><td>${rs(t.entry_price*t.qty)}</td><td class="l">${fd(t.date)} ${esc(t.entry_time)}</td></tr>`).join('')}</tbody></table></div>${k?`<p class="sub">Open P&amp;L is after estimated charges including the exit; it moves until the position closes. Prices refresh about every minute in market hours.</p>`:''}`;
 }
 function monthBlock(){
   const M={};P.days.forEach(d=>{const k=d.date.slice(0,7);const m=M[k]||(M[k]={d:0,t:0,g:0,c:0,n:0});m.d++;m.t+=d.closed;m.g+=d.gross;m.c+=d.charges;m.n+=d.net});
