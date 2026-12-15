@@ -707,3 +707,6 @@ return {boot};
   new MutationObserver(run).observe(document.body,{childList:true,subtree:true});
   addEventListener('resize',run);addEventListener('load',run);
 })();
+
+/* 15 Dec 2026 (user): keep the sticky bars below the pinned index strip (desktop) */
+setInterval(()=>{const e=document.getElementById('idxs'),r=document.documentElement;const h=(e&&innerWidth>640)?e.offsetHeight+10:0;if(r.style.getPropertyValue('--ih')!==h+'px')r.style.setProperty('--ih',h+'px')},700);

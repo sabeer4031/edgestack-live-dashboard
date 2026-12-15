@@ -270,3 +270,10 @@ table.nw td{vertical-align:top}
 table.nw a{color:var(--accent);font-weight:600;text-decoration:none}
 #flt{margin-left:0}
 @media (max-width:640px){.tools{flex-wrap:wrap;gap:6px}.tools .seg{overflow-x:auto;max-width:100%;flex-wrap:nowrap}.tools #q{flex:1 1 100%;min-width:0}.vw{max-width:220px}table.nw{font-size:12px}}
+/* 15 Dec 2026 (user): index strip (NIFTY etc.) stays pinned under the header while scrolling -- desktop only, mobile unchanged */
+@media (min-width:641px){
+  #idxs{position:sticky;top:var(--hh,56px);z-index:16}
+  #idxs .idx{margin:0 0 10px;box-shadow:var(--shadow)}
+  .jump{top:calc(var(--hh,56px) + var(--ih,0px))}
+  .topscroll{top:calc(var(--hh,56px) + var(--ih,0px) + 46px)}
+}

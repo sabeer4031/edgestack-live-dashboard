@@ -198,7 +198,7 @@ function notesBlock(){
 function draw(){
   if(!P)return;const T=P.tabs[tab]||P.tabs.ALL;
   const y=scrollY;
-  $('#main').innerHTML=`${idxStrip()}<h1>Investments</h1><p class="sub">Real money · MIP (monthly momentum) and CANSLIM in one demat account, plus Others (shares outside the two strategies) · data date ${fd(P.as_of)}</p>
+  $('#main').innerHTML=`<div id="idxs">${idxStrip()}</div><h1>Investments</h1><p class="sub">Real money · MIP (monthly momentum) and CANSLIM in one demat account, plus Others (shares outside the two strategies) · data date ${fd(P.as_of)}</p>
   ${P.warnings&&P.warnings.length?`<div class="banner warn">${P.warnings.length} warning${P.warnings.length>1?'s':''}: ${esc(P.warnings[0])}${P.warnings.length>1?' (see Data notes)':''}</div>`:''}
   <div class="seg" id="tabs" style="margin-bottom:14px">${TABS.map(t=>`<button data-v="${t[0]}" class="${t[0]===tab?'on':''}">${t[1]}</button>`).join('')}</div>
   ${headBlock(T)}
@@ -220,3 +220,6 @@ let lastTry=Date.now();
 setInterval(()=>{if(!pass||document.hidden)return;const gap=inMarket()?60000:300000;if(Date.now()-lastTry>=gap-500){lastTry=Date.now();load(false)}},15000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&pass&&lastOk&&Date.now()-lastOk>(inMarket()?60000:600000)){lastTry=Date.now();load(false)}});
 })();
+
+/* 15 Dec 2026 (user): keep the index strip pinned under the header on desktop (CSS in style.css) */
+setInterval(()=>{const e=document.getElementById('idxs'),r=document.documentElement;const h=(e&&innerWidth>640)?e.offsetHeight+10:0;if(r.style.getPropertyValue('--ih')!==h+'px')r.style.setProperty('--ih',h+'px')},700);
