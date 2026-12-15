@@ -85,9 +85,9 @@ function chart(D,cap){
   <text x="${pl}" y="${H-6}" font-size="12" fill="var(--faint)">${fd(D[0].date)}</text><text x="${W-pr}" y="${H-6}" font-size="12" fill="var(--faint)" text-anchor="end">${fd(D[D.length-1].date)}</text></svg></div>`;
 }
 function partnerBlock(){
-  return `<div class="tw"><table><thead><tr><th class="l">Partner</th><th>Capital put in</th><th>Share</th><th>Net P&amp;L after charges</th><th>Balance</th></tr></thead><tbody>
-  ${P.partners.map(p=>`<tr><td class="l"><b>${esc(p.name)}</b></td><td>${rs(p.capital)}</td><td>${(p.share*100).toFixed(0)} %</td><td class="${tone(p.net)}">${rs(p.net,1)}</td><td><b>${rs(p.balance)}</b></td></tr>`).join('')}</tbody>
-  <tfoot><tr class="tot"><td class="l">Total</td><td>${rs(P.head.capital)}</td><td>100 %</td><td class="${tone(P.head.net)}">${rs(P.head.net,1)}</td><td>${rs(P.head.balance)}</td></tr></tfoot></table></div>
+  return `<div class="tw"><table><thead><tr><th class="l">Partner</th><th>Capital put in</th><th>Fee</th><th>Share</th><th>Net P&amp;L after charges</th><th>Balance</th></tr></thead><tbody>
+  ${P.partners.map(p=>`<tr><td class="l"><b>${esc(p.name)}</b></td><td>${rs(p.capital)}</td><td>${p.fee?`-${rs(p.fee,1)}`:'-'}</td><td>${(p.share*100).toFixed(0)} %</td><td class="${tone(p.net)}">${rs(p.net,1)}</td><td><b>${rs(p.balance)}</b></td></tr>`).join('')}</tbody>
+  <tfoot><tr class="tot"><td class="l">Total</td><td>${rs(P.head.capital)}</td><td>${P.head.fees?`-${rs(P.head.fees,1)}`:'-'}</td><td>100 %</td><td class="${tone(P.head.net)}">${rs(P.head.net,1)}</td><td>${rs(P.head.balance)}</td></tr></tfoot></table></div>
   <p class="note">Every day's profit or loss, after all charges, is split equally. Each partner's day-by-day ledger is in the table below.</p>`;
 }
 function dayBlock(){
@@ -120,6 +120,7 @@ function chargeBlock(){
 }
 function notesBlock(){
   return `<ul class="note" style="padding-left:18px"><li>Capital ${rs(P.head.capital)}: ${P.partners.map(p=>`${esc(p.name)} ${rs(p.capital)}`).join(', ')}. Profit and loss are split ${P.partners.map(p=>(p.share*100).toFixed(0)).join(' / ')} after charges. The ledger starts on ${fd(P.head.start)}; trades before that date are not counted.</li>
+  ${(P.fees||[]).map(f=>`<li>${fd(f.date)}: ${esc(f.what)}, ${rs(f.amount)} deducted from capital and shared equally; it is not counted in trading profit.</li>`).join('')}
   <li>Source of the trades: every real order the live engines placed (the file of live orders). Fills are the real Fyers fill prices, not the paper prices.</li>
   <li>Charges: after the day's Fyers contract note is read from the email, every charge on it is shared over the strategy trades (brokerage per order, STT on the sell value, exchange / SEBI / clearing on turnover, GST on those, stamp duty on the buy value). A day without its note yet shows an <b>estimate</b> and is corrected automatically when the note arrives.</li>
   <li>Open positions show a live price and an estimated open P&amp;L; it only counts in the totals once the position closes.</li>
