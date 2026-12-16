@@ -5,7 +5,7 @@ const LOCAL=/^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname);   // l
 const $=(s,r=document)=>r.querySelector(s);
 const NF=new Intl.NumberFormat('en-IN'),NF2=new Intl.NumberFormat('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const rs=(x,sign)=>{if(x==null||isNaN(x))return '–';const a=Math.abs(Math.round(x));return (x<0&&a?'−':(sign&&a?'+':''))+'₹'+NF.format(a)};
+const rs=(x,sign)=>{if(x==null||isNaN(x))return '–';const a=Math.abs(x),z=a>=0.005;return (x<0&&z?'−':(sign&&z?'+':''))+'₹'+NF2.format(a)};
 const rs2=x=>x==null||isNaN(x)?'–':'₹'+NF2.format(x);
 const pc=(x,sign=true,d=1)=>x==null||isNaN(x)?'–':(x<0?'−':(sign&&x>0?'+':''))+Math.abs(x).toFixed(d)+'%';
 const tone=x=>x>0?'good':x<0?'bad':'';
