@@ -94,18 +94,18 @@ function tabRow(name,t,k){const h=(t||{}).head&&sc(t.head,k);if(!h)return '';
 function draw(){
   const y=scrollY,F=figures(),{I,Y,ih,yh}=F;
   const tabs=I.tabs||{};
-  const bodyInv=`<div class="tw"><table><thead><tr><th class="l">Part${F.half?' (your 50 %)':''}</th><th>Money put in</th><th>Value today</th><th>Gain</th><th>Today</th></tr></thead><tbody>
+  const bodyInv=`<div class="tw"><table><thead><tr><th class="l">Part${F.half?' (each share, 50 %)':''}</th><th>Money put in</th><th>Value today</th><th>Gain</th><th>Today</th></tr></thead><tbody>
     ${tabRow('MIP (monthly momentum)',tabs.MIP,F.IK)}${tabRow('CANSLIM',tabs.CANSLIM,F.IK)}${tabRow('Others',tabs.OTHER,F.IK)}</tbody>
     <tfoot><tr class="tot"><td class="l">Investments total</td><td>${rs(ih.money_in)}</td><td>${rs(ih.value)}</td><td class="${tone(ih.gain)}">${rs(ih.gain,1)} <small>${pc(ih.gain_pct)}</small></td><td class="${tone(ih.day_chg_rs)}">${rs(ih.day_chg_rs,1)}</td></tr></tfoot></table></div>
     <p class="note">Data date ${fd(I.as_of)} · yearly rate (XIRR) ${pc(ih.xirr)} · started ${fd(ih.start)}. Full detail on the <a href="investments.html">Investments page</a>.</p>`;
   const strat=(Y.strategies||[]).map(s=>`<tr><td class="l">${esc(String(s.name||'').replace(/_/g,' '))}</td><td>${s.trades??'–'}</td><td class="${tone(s.net)}">${rs(s.net,1)}</td></tr>`).join('');
-  const bodyDay=`<div class="tw"><table><thead><tr><th class="l">${F.half?'Your half of the account':'Whole account'}</th><th>Capital</th><th>Balance</th><th>Net P&amp;L after charges</th><th>Last day</th></tr></thead><tbody>
+  const bodyDay=`<div class="tw"><table><thead><tr><th class="l">${F.half?'Each share of the account':'Whole account'}</th><th>Capital</th><th>Balance</th><th>Net P&amp;L after charges</th><th>Last day</th></tr></thead><tbody>
     <tr><td class="l"><b>Intraday trading</b></td><td>${rs(F.dCap)}</td><td>${rs(F.dBal)}</td><td class="${tone(F.dNet)}">${rs(F.dNet,1)} <small>${pc(F.dCap?100*F.dNet/F.dCap:null,true,2)}</small></td><td class="${tone(F.last&&(F.half&&F.me?F.last.net*F.me.share:F.last.net))}">${F.last?`${rs(F.half&&F.me?F.last.net*F.me.share:F.last.net,1)} <small>${fd(F.last.date)}</small>`:'–'}</td></tr></tbody></table></div>
     <p class="note">${yh.trades??0} trades closed · ${yh.wins??0} winners · ${yh.days??0} trading day${yh.days===1?'':'s'}${yh.open_positions?` · ${yh.open_positions} open now`:''} · charges so far ${rs(yh.charges)} (whole account) · account Rs 6,00,000 shared 50 / 50, ledger from ${fd(yh.start)}. Full detail on the <a href="intraday.html">Intraday page</a>.</p>
     ${strat?`<div class="tw"><table><thead><tr><th class="l">Strategy</th><th>Trades</th><th>Net P&amp;L (whole account)</th></tr></thead><tbody>${strat}</tbody></table></div>`:''}`;
   $('#main').innerHTML=`<h1>Combined</h1><p class="sub">Real money · Investments (MIP, CANSLIM, Others) and Intraday trading in one place</p>
   ${(Y.issues||[]).length||((I.warnings||[]).length)?`<div class="banner warn">${((Y.issues||[]).length+(I.warnings||[]).length)} item(s) to check on the detail pages: ${esc((Y.issues||[])[0]||(I.warnings||[])[0])}</div>`:''}
-  <div class="seg" id="modes" style="margin-bottom:14px"><button data-v="whole" class="${F.half?'':'on'}">Both accounts together</button><button data-v="half" class="${F.half?'on':''}">My half (50 %)</button></div>
+  <div class="seg" id="modes" style="margin-bottom:14px"><button data-v="whole" class="${F.half?'':'on'}">Both accounts together</button><button data-v="half" class="${F.half?'on':''}">Each share (50 %)</button></div>
   <div class="hero"><div><div class="lbl">Total value today</div><div class="big">${rs(F.value)}</div></div><div class="side"><div><span class="lbl">Gain</span><b class="${tone(F.gain)}">${rs(F.gain,1)} <small>${pc(F.money?100*F.gain/F.money:null)}</small></b></div><div><span class="lbl">Today</span><b class="${tone(F.today)}">${rs(F.today,1)}</b></div></div></div>
   <div class="tiles">${tile('Money put in',rs(F.money),`investments ${rs(ih.money_in)} + intraday ${rs(F.dCap)}`)}
   ${tile('Investments value',rs(ih.value),`<span class="${tone(ih.gain)}">${rs(ih.gain,1)} (${pc(ih.gain_pct)})</span>`)}
@@ -113,7 +113,7 @@ function draw(){
   ${tile('Today',`<span class="${tone(F.today)}">${rs(F.today,1)}</span>`,`investments ${rs(ih.day_chg_rs,1)} · intraday ${rs(F.dToday,1)}${F.dayDate&&!F.dToday?` (last day ${fd(F.dayDate)})`:''}`)}</div>
   ${sec('inv','Investments','shares and cash held in the demat account',bodyInv)}
   ${sec('day','Intraday trading','live strategies in the Fyers account',bodyDay)}
-  <p class="note">Total = investments value (shares + cash) + intraday account balance. “Today” = the investments' move since the previous close + the intraday day's net P&amp;L once a trade has closed today (open intraday positions are on the Intraday page). “My half” = 50 % of the investments and your partner row of the intraday ledger (after the fee split); both accounts are 50 / 50. Display only: nothing here changes any ledger.</p>`;
+  <p class="note">Total = investments value (shares + cash) + intraday account balance. “Today” = the investments' move since the previous close + the intraday day's net P&amp;L once a trade has closed today (open intraday positions are on the Intraday page). “Each share” = 50 % of the investments and one partner's row of the intraday ledger (after the fee split); both accounts are 50 / 50. Display only: nothing here changes any ledger.</p>`;
   scrollTo(0,y);
   $('#modes').querySelectorAll('button').forEach(b=>b.onclick=()=>{mode=b.dataset.v;store.set('comb_mode',mode);draw()});
 }
