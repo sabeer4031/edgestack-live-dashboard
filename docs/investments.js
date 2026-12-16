@@ -30,7 +30,7 @@ const ICON={sun:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" str
   logo:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-9"/></svg>'};
 function shell(){
   document.body.innerHTML=`<header class="top"><div class="top-in"><a class="brand" href="index.html"><span class="logo">${ICON.logo}</span>EdgeStack <span class="muted" style="font-weight:500">investments</span></a>
-  <nav class="nav" aria-label="Pages">${[['index.html','Today'],['overall.html','Overall'],['trades.html','Trades'],['strategies.html','Strategies'],['investments.html','Investments'],['intraday.html','Intraday']].map(n=>`<a href="${n[0]}" class="${n[1]==='Investments'?'on':''}">${n[1]}</a>`).join('')}</nav>
+  <nav class="nav" aria-label="Pages">${[['index.html','Today'],['overall.html','Overall'],['trades.html','Trades'],['strategies.html','Strategies'],['investments.html','Investments'],['intraday.html','Intraday'],['combined.html','Combined']].map(n=>`<a href="${n[0]}" class="${n[1]==='Investments'?'on':''}">${n[1]}</a>`).join('')}</nav>
   <div class="top-r"><span class="chip" id="status"><i class="dot" id="dot"></i><span id="stxt">connecting…</span></span>
   <button class="ibtn" id="rf" title="Refresh now" aria-label="Refresh now">${ICON.refresh}</button><button class="ibtn" id="th" title="Light / dark" aria-label="Toggle theme">${ICON.sun}</button></div></div></header>
   <main id="main"></main>`;
