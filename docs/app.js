@@ -595,7 +595,7 @@ function rulesPanel(s){const c=s.card||{};const lst=(a,ol)=>a&&a.length?`<${ol?'
    ${B('Holding time',`<p>${esc(c.holding||s.holding||'–')}</p>`)}
    ${c.money?B('Capital',`<p>${esc(c.money)}</p>`):''}
    ${B('Backtest claim and records',claimHtml(s),1)}
-   ${B('Backtest results',btHtml(s.bt),1)}
+   ${B('Backtest results',btHtml(s.bt),1)}${s.bt&&s.bt.rep?B('Full backtest report',repHtml(s.bt.rep,s),1):''}
    ${c.doubts&&c.doubts.length?B('Doubts',lst(Array.isArray(c.doubts)?c.doubts:[c.doubts]),1):''}
    ${c.story?B('Story',`<p>${esc(Array.isArray(c.story)?c.story.join(' '):c.story)}</p>`,1):''}
    ${c.knobs?B('Settings',typeof c.knobs==='string'?`<p>${esc(c.knobs)}</p>`:lst(Array.isArray(c.knobs)?c.knobs.map(x=>typeof x==='string'?x:JSON.stringify(x)):Object.entries(c.knobs).map(([k,v])=>k+': '+(typeof v==='string'?v:JSON.stringify(v))))):''}
@@ -645,6 +645,48 @@ function btHtml(b){if(!b)return '<p class="faint">No backtest data loaded for th
   if(b.audit){const a=b.audit,cl={A:'tested on data into 2026',B:'recent data but no sealed test',C:'tested only up to Sep 2024',D:'never backtested by us'}[a.cls]||'';
     h+=`<p class="muted" style="margin-top:6px">Test-coverage audit, 11 Dec 2026: class ${esc(a.cls)}${cl?' ('+cl+')':''} · evidence: ${esc(a.evidence)} · recent test: ${esc(a.holdout)} · result: ${esc(a.verdict)}${a.flags?' · <b>note: '+esc(a.flags)+'</b>':''}</p>`}
   h+=`<p class="faint" style="margin-top:6px">Profit factor = rupees won ÷ rupees lost (above 1 = made money). A backtest is history, not a promise.${b.stem?' Research file: <code>'+esc(b.stem)+'</code> (matched via '+esc(b.stem_from||'')+').':''}${b.src?' Sources: '+b.src.map(x=>'<code>'+esc(x)+'</code>').join(', ')+'.':''}</p>`;
+  return h}
+/* 19 Dec 2026 (user): full backtest report per card (data: bt.rep from backtest_report.py; every number is read from stored trade files, nothing is computed from live data) */
+function ruleSum(s){const c=(s&&s.card)||{},L=a=>a&&a.length?'<ol>'+a.map(x=>`<li>${esc(x)}</li>`).join('')+'</ol>':'<p class="faint">Not written yet.</p>';
+  return `<div class="rsum"><div class="rsum-h"><b>Rules at a glance</b><span class="faint">${s.holding?esc(s.holding):''}${s.capital?' · Peak capital '+cap(s.capital):''}</span></div>${s.one_line?`<p>${esc(s.one_line)}</p>`:''}${c.what?`<p class="muted"><b>Instrument and size:</b> ${esc(c.what)}</p>`:''}`+
+   `<div class="rsum-g"><div><h6>Entry</h6>${L(c.entry)}</div><div><h6>Exit</h6>${L(c.exit)}</div></div></div>`}
+function repHtml(R,s){if(!R)return '';
+  const pf=x=>x==null?'–':Number(x).toFixed(2),pc=x=>x==null?'–':Number(x).toFixed(1)+' %',n=x=>x==null?'–':NF.format(x);
+  const dmy=d=>d?String(d).slice(8,10)+'/'+String(d).slice(5,7)+'/'+String(d).slice(0,4):'–';
+  const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],DOW=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  const T=(l,v,c,sub)=>`<div class="rt"><span>${l}</span><b class="${c||''}">${v}</b>${sub?`<small>${sub}</small>`:''}</div>`;
+  const payoff=R.avgl?Math.abs(R.avgw/R.avgl).toFixed(2):'–',share=R.net>0?Math.round(100*R.top5/R.net):null;
+  let h=(s?ruleSum(s):'')+`<p class="faint" style="margin:8px 0">Basis: ${esc(R.basis||'')}. Period ${dmy(R.first)} → ${dmy(R.last)}. Backtest = history, not a promise.</p>`;
+  h+=`<div class="rtiles">${T('Net P&L',rs(R.net,1),tone(R.net))}${T('Trades',n(R.n),'',n(R.hit)+' hit · '+n(R.miss)+' miss')}${T('Win rate',pc(R.win))}${T('Profit factor',pf(R.pf),R.pf>=1.5?'good':R.pf<1?'bad':'')}`+
+   `${T('Worst drop',rs(R.dd),'bad','peak to trough')}${T('Per trade',rs(R.exp,1),tone(R.exp),'avg win '+rs(R.avgw)+' · avg loss '+rs(R.avgl))}${T('Best / worst trade',rs(R.best)+' / '+rs(R.worst))}`+
+   `${T('Profitable months',R.pos_m+' of '+R.n_m)}${T('Profitable years',R.pos_y+' of '+R.n_y)}${T('Win ÷ loss size',payoff)}${T('Longest losing run',R.mcl+' trades')}${T('Top 5 trades',rs(R.top5),'',share!=null?share+' % of net profit':'')}</div>`;
+  // equity curve
+  const E=R.eq||[];if(E.length>2){const W=820,H=230,L=58,Rr=12,Tp=10,Bt=26,t0=Date.parse(E[0][0]),t1=Date.parse(E[E.length-1][0]),ys=E.map(p=>p[1]),mn=Math.min(0,...ys),mx=Math.max(0,...ys),pad=(mx-mn)*.06||1;
+    const X=d=>L+(Date.parse(d)-t0)/((t1-t0)||1)*(W-L-Rr),Y=v=>Tp+(mx+pad-v)/((mx-mn)+2*pad)*(H-Tp-Bt),y0=Y(0);
+    const pts=E.map(p=>[X(p[0]),Y(p[1])]),line=pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' '),area=line+` L${pts[pts.length-1][0].toFixed(1)} ${y0.toFixed(1)} L${pts[0][0].toFixed(1)} ${y0.toFixed(1)} Z`;
+    const id='c'+Math.random().toString(36).slice(2,8);let g='',lab='';
+    const sp=R.split||{},cols={train:'#2563EB',validation:'#D97706',holdout:'#7C3AED'},nm={train:'training',validation:'validation',holdout:'final test'};
+    Object.entries(sp).forEach(([k,v])=>{const [a,b]=String(v).split('..');if(!a||!b)return;const xa=Math.max(L,X(a)),xb=Math.min(W-Rr,X(b));if(xb>xa){g+=`<rect x="${xa.toFixed(1)}" y="${Tp}" width="${(xb-xa).toFixed(1)}" height="${H-Tp-Bt}" fill="${cols[k]||'#888'}" opacity=".07"/>`;lab+=`<text x="${(xa+4).toFixed(1)}" y="${Tp+11}" font-size="10" fill="${cols[k]||'#888'}">${nm[k]||k}</text>`}});
+    let ticks='';for(let i=0;i<=4;i++){const v=mn-pad+(mx-mn+2*pad)*i/4;ticks+=`<line x1="${L}" x2="${W-Rr}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="currentColor" opacity=".1"/><text x="${L-6}" y="${(Y(v)+3).toFixed(1)}" font-size="10" text-anchor="end" fill="currentColor" opacity=".6">${NF.format(Math.round(v/1000))}k</text>`}
+    const y1=new Date(t0).getFullYear(),y2=new Date(t1).getFullYear();let xt='';for(let y=y1+1;y<=y2;y++){const x=X(y+'-01-01');if(x>L&&x<W-Rr)xt+=`<text x="${x.toFixed(1)}" y="${H-8}" font-size="10" text-anchor="middle" fill="currentColor" opacity=".6">${y}</text><line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${Tp}" y2="${H-Bt}" stroke="currentColor" opacity=".06"/>`}
+    h+=`<div class="rsec"><h5>Equity curve <small>cumulative net ₹ trade by trade</small></h5><svg class="req" viewBox="0 0 ${W} ${H}" role="img" aria-label="Equity curve"><defs><clipPath id="${id}u"><rect x="0" y="0" width="${W}" height="${y0.toFixed(1)}"/></clipPath><clipPath id="${id}d"><rect x="0" y="${y0.toFixed(1)}" width="${W}" height="${H}"/></clipPath></defs>${g}${ticks}${xt}`+
+     `<path d="${area}" fill="var(--good)" opacity=".18" clip-path="url(#${id}u)"/><path d="${area}" fill="var(--bad)" opacity=".18" clip-path="url(#${id}d)"/><line x1="${L}" x2="${W-Rr}" y1="${y0.toFixed(1)}" y2="${y0.toFixed(1)}" stroke="currentColor" opacity=".35"/><path d="${line}" fill="none" stroke="var(--accent)" stroke-width="1.6"/>${lab}</svg></div>`}
+  // years with hit/miss bars
+  if((R.years||[]).length){const mxn=Math.max(...R.years.map(y=>y[1])),mxp=Math.max(...R.years.map(y=>Math.max(y[4],-y[5])));
+    h+=`<div class="rsec"><h5>Year by year <small>hit / miss and profit / loss</small></h5><div class="tw"><table class="bt rtab"><thead><tr><th>Year</th><th>Trades</th><th>Hit vs miss</th><th>Win</th><th>Profit vs loss</th><th>Net</th><th>PF</th></tr></thead><tbody>`+
+     R.years.map(y=>{const w=y[1]?Math.round(100*y[2]/y[1]):0;return `<tr><td><b>${y[0]}</b></td><td>${n(y[1])}</td><td><div class="rbar"><i class="hit" style="width:${w}%"></i><i class="miss" style="width:${100-w}%"></i></div><small>${n(y[2])} hit · ${n(y[3])} miss</small></td><td>${w} %</td>`+
+      `<td><div class="rbar"><i class="pr" style="width:${(y[4]/(y[4]-y[5]||1)*100).toFixed(1)}%"></i><i class="ls" style="width:${(-y[5]/(y[4]-y[5]||1)*100).toFixed(1)}%"></i></div><small>${rs(y[4])} · ${rs(y[5])}</small></td><td class="${tone(y[6])}"><b>${rs(y[6],1)}</b></td><td>${pf(y[7])}</td></tr>`}).join('')+`</tbody></table></div></div>`}
+  // month heatmap
+  const MO=R.months||{},yrs=Object.keys(MO);if(yrs.length){let ma=1;yrs.forEach(y=>MO[y].forEach(v=>{if(v!=null)ma=Math.max(ma,Math.abs(v))}));
+    const cell=v=>v==null?'<td class="mz">·</td>':`<td style="background:${v>=0?'rgba(11,138,92,':'rgba(211,47,47,'}${(.12+.7*Math.abs(v)/ma).toFixed(2)})" title="${rs(v,1)}">${Math.abs(v)>=1000?(v<0?'−':'')+(Math.abs(v)/1000).toFixed(Math.abs(v)>=10000?0:1)+'k':NF.format(v)}</td>`;
+    h+=`<div class="rsec"><h5>Month-wise net P&L <small>₹, green = profit, red = loss</small></h5><div class="tw"><table class="bt rheat"><thead><tr><th>Year</th>${MON.map(m=>`<th>${m}</th>`).join('')}<th>Year</th></tr></thead><tbody>`+
+     yrs.map(y=>{const t=MO[y].reduce((a,v)=>a+(v||0),0);return `<tr><td><b>${y}</b></td>${MO[y].map(cell).join('')}<td class="${tone(t)}"><b>${rs(t,1)}</b></td></tr>`}).join('')+`</tbody></table></div></div>`}
+  // weekday, symbols, top trades
+  let side='';
+  if((R.dow||[]).length)side+=`<div class="rsec half"><h5>Day of week</h5><div class="tw"><table class="bt rtab"><thead><tr><th>Day</th><th>Trades</th><th>Hit</th><th>Win</th><th>PF</th><th>Net</th></tr></thead><tbody>${R.dow.map(d=>`<tr><td>${DOW[d[0]]}</td><td>${n(d[1])}</td><td>${n(d[2])}</td><td>${d[1]?Math.round(100*d[2]/d[1]):0} %</td><td>${pf(d[7])}</td><td class="${tone(d[6])}">${rs(d[6],1)}</td></tr>`).join('')}</tbody></table></div></div>`;
+  if((R.top||[]).length)side+=`<div class="rsec half"><h5>Biggest wins <small>concentration check</small></h5><div class="tw"><table class="bt rtab"><thead><tr><th>Date</th><th>Instrument</th><th>Net</th></tr></thead><tbody>${R.top.map(t=>`<tr><td>${dmy(t[0])}</td><td>${esc(t[2]||'–')}</td><td class="good">${rs(t[1],1)}</td></tr>`).join('')}</tbody></table></div></div>`;
+  if(R.sym_top)side+=`<div class="rsec half"><h5>Best and worst symbols</h5><div class="tw"><table class="bt rtab"><tbody>${R.sym_top.map(t=>`<tr><td>${esc(t[0])}</td><td class="${tone(t[1])}">${rs(t[1],1)}</td></tr>`).join('')}<tr><td colspan="2" class="faint">…</td></tr>${R.sym_bot.map(t=>`<tr><td>${esc(t[0])}</td><td class="${tone(t[1])}">${rs(t[1],1)}</td></tr>`).join('')}</tbody></table></div></div>`;
+  if(side)h+=`<div class="rgrid">${side}</div>`;
   return h}
 function scard(s,t){const run=/^running/.test(s.status||''),wait=/waiting|no trades/.test(s.status||''),op=openK.has(s.strategy);
   const pill=s.archived?`<span class="pill">archived ${esc((s.stopped||'').slice(0,10))}</span>`:`<span class="pill ${run?'good':wait?'warn':''}" title="${esc(s.status||'')}">${esc(run?'running':wait?(/^no trades/.test(s.status)?'no trades yet':'waiting'):s.status)}</span>`;
