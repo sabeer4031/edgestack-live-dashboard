@@ -587,6 +587,7 @@ function rulesPanel(s){const c=s.card||{};const lst=(a,ol)=>a&&a.length?`<${ol?'
   const B=(t,body,full)=>`<div class="rb${full?' full':''}"><h4><i></i>${t}</h4>${body}</div>`;
   return `<div class="rules" data-stop>
    ${c.rules_changed?B('Rule change',`<div class="chg">${esc(c.rules_changed)}</div>`,1):''}
+   ${s.bt&&s.bt.rep?B('Full backtest report',repHtml(s.bt.rep,s),1):''}
    ${B('What it is',`<p>${esc(s.one_line||'')}</p>${c.why?`<p class="muted" style="margin-top:6px">${esc(c.why)}</p>`:''}`,1)}
    ${B('Entry rules',lst(c.entry,1))}
    ${B('Exit rules',c.exit&&c.exit.length?`<ul>${c.exit.map(x=>{const g=xtag(x);return `<li>${g?`<span class="tag ${g[0]}">${g[1]}</span>`:''}${esc(x)}</li>`}).join('')}</ul>`:'<p class="faint">Not written yet.</p>')}
@@ -595,7 +596,7 @@ function rulesPanel(s){const c=s.card||{};const lst=(a,ol)=>a&&a.length?`<${ol?'
    ${B('Holding time',`<p>${esc(c.holding||s.holding||'–')}</p>`)}
    ${c.money?B('Capital',`<p>${esc(c.money)}</p>`):''}
    ${B('Backtest claim and records',claimHtml(s),1)}
-   ${B('Backtest results',btHtml(s.bt),1)}${s.bt&&s.bt.rep?B('Full backtest report',repHtml(s.bt.rep,s),1):''}
+   ${B('Backtest results',btHtml(s.bt),1)}
    ${c.doubts&&c.doubts.length?B('Doubts',lst(Array.isArray(c.doubts)?c.doubts:[c.doubts]),1):''}
    ${c.story?B('Story',`<p>${esc(Array.isArray(c.story)?c.story.join(' '):c.story)}</p>`,1):''}
    ${c.knobs?B('Settings',typeof c.knobs==='string'?`<p>${esc(c.knobs)}</p>`:lst(Array.isArray(c.knobs)?c.knobs.map(x=>typeof x==='string'?x:JSON.stringify(x)):Object.entries(c.knobs).map(([k,v])=>k+': '+(typeof v==='string'?v:JSON.stringify(v))))):''}
