@@ -62,7 +62,7 @@ async function load(force){
   let d;try{d=await decrypt(box,pass);store.set('edgestack_intraday_pass',pass)}catch(e){pass=null;store.del('edgestack_intraday_pass');gate('Wrong passphrase.');return}
   P=d;lastOk=Date.now();setStatus('Updated '+fdt(P.built),P.issues&&P.issues.length?'stale':'live');draw();
 }
-const inMarket=()=>{const n=new Date(Date.now()+330*60000),w=n.getUTCDay(),m=n.getUTCHours()*60+n.getUTCMinutes();return w>0&&w<6&&m>=555&&m<=930};
+const inMarket=()=>{const n=new Date(Date.now()+330*60000),w=n.getUTCDay(),m=n.getUTCHours()*60+n.getUTCMinutes();return w>0&&w<6&&m>=555&&m<=1435};
 
 /* ---------- Intraday Trading page (15 Dec 2026, user). PRIVATE real money: Rs 6,00,000 = Srinivasan 3,00,000 + Sabeer 3,00,000, ledger from 16 Dec 2026.
    Every number comes ready-made from intraday.enc.json (built by _edgestack_live/scripts/intraday_ledger.py); this file only formats, filters and sorts. */
