@@ -203,9 +203,12 @@ function monthBlock(){
   return `<div class="tw"><table><thead><tr><th class="l">Month</th><th>Days</th><th>Trades</th><th>Gross</th><th>Charges</th><th>Net</th>${P.partners.map(p=>`<th>${esc(p.name)}</th>`).join('')}</tr></thead><tbody>${R.map(([k,m])=>`<tr><td class="l">${fm(k)}</td><td>${m.d}</td><td>${m.t}</td><td class="${tone(m.g)}">${rs(m.g,1)}</td><td>${rs(m.c)}</td><td class="${tone(m.n)}"><b>${rs(m.n,1)}</b></td>${P.partners.map(p=>`<td class="${tone(m.n)}">${rs(m.n*p.share,1)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 
+/* 21 Dec 2026 (user): live index strip at the top, same as the Investments page (levels ride in the page data, refreshed with each ledger run) */
+function idxStrip(){const I=(P&&P.indices)||[];if(!I.length)return '';const at=P.indices_asof?String(P.indices_asof).split('T')[1].slice(0,5):'';
+  return `<div class="idx" role="list" aria-label="Market indices">${I.map(x=>`<div class="ix" role="listitem"><span class="ixn">${esc(x.name)}</span><b class="num">${NF2.format(x.ltp)}</b><span class="num ${tone(x.chg)}">${x.chg>0?'▲':x.chg<0?'▼':''} ${NF2.format(Math.abs(x.chg))} (${x.chg_pct>0?'+':''}${x.chg_pct.toFixed(2)}%)</span></div>`).join('')}<span class="ixt faint">${at?`as of ${at} IST`:''}${inMarket()?'':' · market closed'}</span></div>`}
 function draw(){
   const h=P.head,y=scrollY;
-  $('#main').innerHTML=`<h1>Intraday Trading</h1><p class="sub">Real money · live strategies in the Fyers account · Rs 6,00,000 shared 50 / 50 · ledger from ${fd(h.start)} · built ${fdt(P.built)}</p>
+  $('#main').innerHTML=`<div id="idxs">${idxStrip()}</div><h1>Intraday Trading</h1><p class="sub">Real money · live strategies in the Fyers account · Rs 6,00,000 shared 50 / 50 · ledger from ${fd(h.start)} · built ${fdt(P.built)}</p>
   ${(P.issues||[]).length?`<div class="banner warn">${P.issues.length} item${P.issues.length>1?'s':''} to check: ${esc(P.issues[0])}${P.issues.length>1?' (see Notes)':''}</div>`:''}
   <div class="hero"><div><div class="lbl">Account balance</div><div class="big">${rs(h.balance)}</div></div><div class="side"><div><span class="lbl">Net P&amp;L</span><b class="${tone(h.net)}">${rs(h.net,1)} <small>${pc(h.return_pct,true,2)}</small></b></div><div><span class="lbl">Charges</span><b>${rs(h.charges)}</b></div></div></div>
   <div class="tiles">${tile('Capital',rs(h.capital),P.partners.map(p=>`${esc(p.name)} ${rs(p.capital)}`).join(' · '))}${tile('Gross P&amp;L',`<span class="${tone(h.gross)}">${rs(h.gross,1)}</span>`,'before charges')}
@@ -223,3 +226,4 @@ let lastTry=Date.now();
 setInterval(()=>{if(!pass||document.hidden)return;const gap=inMarket()?60000:300000;if(Date.now()-lastTry>=gap-500){lastTry=Date.now();load(false)}},15000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&pass&&lastOk&&Date.now()-lastOk>(inMarket()?60000:600000)){lastTry=Date.now();load(false)}});
 })();
+setInterval(()=>{const e=document.getElementById('idxs'),r=document.documentElement;const h=(e&&innerWidth>640)?e.offsetHeight+10:0;if(r.style.getPropertyValue('--ih')!==h+'px')r.style.setProperty('--ih',h+'px')},700);

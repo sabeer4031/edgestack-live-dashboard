@@ -65,7 +65,7 @@ async function load(force){
   lastOk=Date.now();setStatus('Updated '+fdt(D.day.built||D.inv.built),(D.day.issues&&D.day.issues.length)||(D.inv.warnings&&D.inv.warnings.length)?'stale':'live');draw();
 }
 const fdt=s=>{if(!s)return '–';const [d,t]=String(s).split(/[T ]/);return fd(d).replace(/ \d{4}$/,'')+' '+(t||'').slice(0,5)};
-const inMarket=()=>{const n=new Date(Date.now()+330*60000),w=n.getUTCDay(),m=n.getUTCHours()*60+n.getUTCMinutes();return w>0&&w<6&&m>=555&&m<=930};
+const inMarket=()=>{const n=new Date(Date.now()+330*60000),w=n.getUTCDay(),m=n.getUTCHours()*60+n.getUTCMinutes();return w>0&&w<6&&m>=555&&m<=1435};
 const tile=(k,v,s)=>`<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s||''}</div></div>`;
 const sec=(id,title,aside,body)=>`<section id="${id}"><h2>${title}${aside?` <span class="aside">${aside}</span>`:''}</h2>${body}</section>`;
 
