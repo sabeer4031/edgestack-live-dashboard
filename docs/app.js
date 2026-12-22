@@ -291,7 +291,7 @@ function renderToday(T){
   const dayTot=T.net+(T.marked?T.unreal:0),dt=new Date(T.date+'T00:00:00');
   const sum=(R,f)=>R.reduce((a,s)=>a+(f(s)||0),0);
   const groups=TYPES.map(t=>{const rows=secRows(t.id);return {t,rows,trd:rows.filter(trdT).length,hold:rows.filter(hldT).length,idle:secIdle(t.id).length,day:sum(rows,s=>s.day),cap:sum(rows,s=>s.capital),closed:sum(rows,s=>s.closed),open:sum(rows,s=>(s.open||[]).length)}}).filter(g=>g.rows.length||g.idle);
-  const jump=[...groups.map(g=>({id:g.t.id,label:g.t.label,color:g.t.color,n:g.rows.length+g.idle})),{id:'mcx',label:'MCX',color:MCXC,n:SM.length+idleM.length},{id:'trades',label:'Trades today',color:'var(--accent)',n:(T.trades||[]).length}];
+  const jump=[...groups.map(g=>({id:g.t.id,label:g.t.label,color:g.t.color,n:g.rows.length+g.idle})),{id:'mcx',label:'MCX',color:MCXC,n:SM.length+idleM.length},...(T.stockgro?[{id:'stockgro',label:'StockGro calls',color:'var(--t-out,#64748B)',n:T.stockgro.calls.filter(r=>r.posted.slice(0,10)===T.date||r.status==='OPEN').length}]:[]),{id:'trades',label:'Trades today',color:'var(--accent)',n:(T.trades||[]).length}];
   $('#main').innerHTML=`<div id="idxs">${idxStrip()}</div>${jumpBar(jump)}${feedBanner(T,S,stale)}
   <div class="hero"><div><div class="lbl">${esc(dt.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}))}${stale?' · last session':''}</div><div class="big ${tone(dayTot)}">${rs(dayTot,1)}</div><div class="muted" style="margin-top:4px">Day so far: booked + open positions at live prices</div>${mktLine(nseDay,mcxDay)}</div>
    <div class="side"><div><span class="lbl">Booked</span><b class="${tone(T.net)}">${rs(T.net,1)}</b></div><div><span class="lbl">Open, priced</span><b class="${tone(T.unreal)}">${T.marked?rs(T.unreal,1):'n/a'}</b></div><div><span class="lbl">Charges</span><b>${rs(T.costs)}</b></div></div></div>
@@ -304,6 +304,7 @@ function renderToday(T){
   <div class="tools"><div class="seg" id="seg"></div><input id="q" type="search" placeholder="Search strategy…" aria-label="Search strategy"><span class="grow"></span><span class="muted" style="font-size:12px">click a row for its positions</span></div>
   <div id="secs"></div>
   <div id="sec-trades" class="anchor"></div><h2>NSE trades today <span class="aside">${(T.trades||[]).filter(t=>!trIsMcx(t)).length} closed</span></h2><div class="tw" id="trades"></div>
+  ${stockgroSection(T.stockgro,T.date)}
   ${noTrade(T,SA)}
   <p class="note">${esc(T.note||'')} Every strategy row is placed in one section by what it actually trades: <b>option buying</b> = bought calls / puts; <b>futures long / short / long + short</b> = futures by direction; <b>swing</b> = held past the day it opened (futures or bought options); <b>option selling</b> = sold calls / puts (also when held overnight); <b>MCX</b> = commodities, own table. Each variation (index, futures leg, options leg) is its own row. The section subtotals add up to the NSE total. Capital = margin estimate plus a safety cushion (“est.” = from the backtest because the strategy has no paper trades yet).</p>`;
   const THEAD='<thead><tr><th class="l">Strategy</th><th>Capital</th><th>Closed</th><th>Booked</th><th>Open</th><th>Open P&amp;L</th><th>Day so far</th></tr></thead>';
@@ -554,13 +555,14 @@ function renderOverall(O){
 }
 
 /* 11 Dec 2026 (user): screener.in public screens as PAPER portfolios (state/screener_forward.json via push_overall payload.screener). Own section, never in any total above. */
-function stockgroSection(X){if(!X)return '';
+function stockgroSection(X,day){if(!X)return '';
+  if(day)X={...X,calls:X.calls.filter(r=>r.posted.slice(0,10)===day||r.status==='OPEN')};
   const pc=x=>x==null?'–':(x>0?'+':'')+Number(x).toFixed(2)+'%',rp=x=>x==null?'–':rs(x,1);
   const sum=k=>`<div class="tw"><table><thead><tr><th class="l">${k==='option'?'Options analyst':'Stock analyst'}</th><th>Calls</th><th>Scored</th><th>Winners</th><th>Still open</th><th>Average per call</th>${k==='option'?'<th>P&amp;L, 1 lot</th>':''}</tr></thead><tbody>${X.by.filter(r=>r.kind===k).map(r=>`<tr><td class="l">${esc(r.analyst)}</td><td>${r.calls}</td><td>${r.scored}</td><td>${r.wins}</td><td>${r.open}</td><td class="${tone(r.avg)}">${pc(r.avg)}</td>${k==='option'?`<td class="${tone(r.rs)}">${rp(r.rs)}</td>`:''}</tr>`).join('')}</tbody></table></div>`;
   const list=k=>{const g=X.calls.filter(r=>r.kind===k);return `<details style="margin:8px 0"><summary><b>${k==='option'?'Every option call':'Every stock call'}</b> (${g.length})</summary><div class="tw"><table><thead><tr><th class="l">Posted (IST)</th><th class="l">Analyst</th><th class="l">Call</th><th>Entry</th><th>Stop</th><th>Target</th><th class="l">Result</th><th>Net %</th>${k==='option'?'<th>1 lot</th>':''}</tr></thead><tbody>${g.map(r=>`<tr><td class="l">${esc(r.posted)}</td><td class="l">${esc(r.analyst)}</td><td class="l">${esc(r.side)} ${esc(r.name)}</td><td>${esc(r.entry)}</td><td>${esc(r.stop)}</td><td>${esc(r.target)}</td><td class="l">${esc(r.status)}</td><td class="${tone(r.pct)}">${pc(r.pct)}</td>${k==='option'?`<td class="${tone(r.rs)}">${rp(r.rs)}</td>`:''}</tr>`).join('')}</tbody></table></div></details>`};
   return `<div id="sec-stockgro" class="anchor"></div><h2>StockGro analyst calls (paper) <span class="aside">top 5 options and top 5 stocks · not in any total on this page</span></h2>
-  <p class="muted">Calls posted since ${esc(X.since)}. Paper only: no orders, no money. A call counts when our price data shows the posted entry was touched; results are net of an assumed cost. Last call pull ${esc(X.last_pull)}, last scoring ${esc(X.scored_at)} (Mac time, scored nightly at 22:00). "Not scored yet" means our price data has not reached that call. Open results are marked at the last price.</p>
-  ${sum('option')}${list('option')}${sum('stock')}${list('stock')}`}
+  <p class="muted">${day?`Calls posted on ${esc(day)}, plus earlier ones still open. A new call is scored at 22:00 Mac time.`:`Calls posted since ${esc(X.since)}.`} Paper only: no orders, no money. A call counts when our price data shows the posted entry was touched; results are net of an assumed cost. Last call pull ${esc(X.last_pull)}, last scoring ${esc(X.scored_at)} (Mac time, scored nightly at 22:00). "Not scored yet" means our price data has not reached that call. Open results are marked at the last price.</p>
+  ${day?(X.calls.length?list('option')+list('stock'):'<p class="faint">No tracked calls for this day.</p>'):sum('option')+list('option')+sum('stock')+list('stock')}`}
 function screenSection(X){if(!X||!(X.screens||[]).length)return '';const B=X.bench||{},bn={MONIFTY500:'Nifty 500 ETF',MOSMALL250:'Smallcap 250 ETF'};
   const sg=x=>x==null?'–':(x>0?'+':'')+Number(x).toFixed(2)+'%';
   /* 14 Dec 2026 (user): 17 screens hold screener.in's OWN picks read from the site (source 'screener_site'); BSE-only names we cannot price are dropped and counted */
