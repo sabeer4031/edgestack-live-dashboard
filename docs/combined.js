@@ -21,7 +21,7 @@ const D={inv:null,day:null};let lastOk=null,mode=store.get('comb_mode')||'whole'
 const ICON={sun:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
   refresh:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>',
   logo:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-9"/></svg>'};
-const PAGES=[['index.html','Today'],['overall.html','Overall'],['trades.html','Trades'],['strategies.html','Strategies'],['investments.html','Investments'],['intraday.html','Intraday'],['combined.html','Combined']];
+const PAGES=[['index.html','Today'],['overall.html','Overall'],['trades.html','Trades'],['strategies.html','Strategies'],['investments.html','Investments'],['research.html','Research'],['intraday.html','Intraday'],['combined.html','Combined']];
 function shell(){
   document.body.innerHTML=`<header class="top"><div class="top-in"><a class="brand" href="index.html"><span class="logo">${ICON.logo}</span>EdgeStack <span class="muted" style="font-weight:500">combined</span></a>
   <nav class="nav" aria-label="Pages">${PAGES.map(n=>`<a href="${n[0]}" class="${n[1]==='Combined'?'on':''}">${n[1]}</a>`).join('')}</nav>

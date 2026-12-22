@@ -1,7 +1,7 @@
 /* EdgeStack paper book -- shared logic and the three pages (31 Oct 2026 redesign). No dependencies. Data is AES-GCM encrypted on GitHub and decrypted in the browser with the passphrase. */
 const Edge=(()=>{
 const REPO='sabeer4031/edgestack-live-dashboard';
-const FILES={today:'today.enc.json',overall:'overall.enc.json',trades:'trades.enc.json'};
+const FILES={today:'today.enc.json',overall:'overall.enc.json',trades:'trades.enc.json',research:'research.enc.json'};
 /* 30 Nov 2026 (user): every strategy row is grouped by its OWN leg type into these sections (field `sect`, from strategy_types.classify_sections). MCX is its own table. */
 const TYPES=[
   {id:'buy_opt',label:'Intraday: option buying',short:'Option buying',color:'var(--t-buy)',help:'Bought calls / puts on indices or stocks, opened and closed the same day. The most a trade can lose is the premium paid'},
@@ -30,7 +30,7 @@ const ICON={sun:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" str
   logo:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-9"/></svg>'};
 function shell(on){
   document.body.innerHTML=`<header class="top"><div class="top-in"><a class="brand" href="index.html"><span class="logo">${ICON.logo}</span>EdgeStack <span class="muted" style="font-weight:500">paper book</span></a>
-  <nav class="nav" aria-label="Pages">${[['index.html','Today','today'],['overall.html','Overall','overall'],['trades.html','Trades','trades'],['strategies.html','Strategies','strategies'],['investments.html','Investments','investments'],['intraday.html','Intraday','intraday'],['combined.html','Combined','combined']].map(n=>`<a href="${n[0]}" class="${on===n[2]?'on':''}">${n[1]}</a>`).join('')}</nav>
+  <nav class="nav" aria-label="Pages">${[['index.html','Today','today'],['overall.html','Overall','overall'],['trades.html','Trades','trades'],['strategies.html','Strategies','strategies'],['investments.html','Investments','investments'],['research.html','Research','research'],['intraday.html','Intraday','intraday'],['combined.html','Combined','combined']].map(n=>`<a href="${n[0]}" class="${on===n[2]?'on':''}">${n[1]}</a>`).join('')}</nav>
   <div class="top-r"><span class="chip" id="status"><i class="dot" id="dot"></i><span id="stxt">connecting…</span></span>
   <button class="ibtn" id="rf" title="Refresh now" aria-label="Refresh now">${ICON.refresh}</button><button class="ibtn" id="th" title="Light / dark" aria-label="Toggle theme">${ICON.sun}</button></div></div></header>
   <main id="main"></main>`;
@@ -101,7 +101,7 @@ function pnlBar(d){
 }
 function show(){
   if(!lastData)return;render(kind==='overall'?pnlView(lastData):lastData);
-  if(kind!=='today'&&$('#main')){$('#main').insertAdjacentHTML('afterbegin',pnlBar(lastData));const b=$('#pnltog');if(b)b.onclick=()=>{pnlMode=pnlMode==='raw'?'clean':'raw';store.set('edge_pnl',pnlMode);show()}}
+  if(kind!=='today'&&kind!=='research'&&$('#main')){$('#main').insertAdjacentHTML('afterbegin',pnlBar(lastData));const b=$('#pnltog');if(b)b.onclick=()=>{pnlMode=pnlMode==='raw'?'clean':'raw';store.set('edge_pnl',pnlMode);show()}}
 }
 /* 4 Dec 2026 (user): click a column header to sort, in every table that has no sorter of its own. The choice is kept while the page refreshes. */
 const hdrSort=new Map();
@@ -123,8 +123,8 @@ function watchTables(){
     hdrSort.set(k,st&&st.i===i?{i,d:-st.d}:{i,d:text?1:-1});run()});
 }
 function boot(p){
-  page=p;kind=p==='today'?'today':p==='trades'?'trades':'overall';shell(p);
-  render=p==='today'?renderToday:p==='overall'?renderOverall:p==='trades'?renderTrades:renderStrategies;
+  page=p;kind=p==='today'?'today':p==='trades'?'trades':p==='research'?'research':'overall';shell(p);
+  render=p==='today'?renderToday:p==='overall'?renderOverall:p==='trades'?renderTrades:p==='research'?renderResearch:renderStrategies;
   watchTables();load(true);clearInterval(timer);timer=setInterval(()=>{if(pass&&!document.hidden)load(false)},kind==='today'?60000:300000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&pass)load(false)});
 }
@@ -796,6 +796,77 @@ function renderStrategies(O){
       c.onclick=e=>{if(e.target.closest('[data-stop]'))return;tg()};c.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target===c){e.preventDefault();tg()}}})};
   $('#xall').onclick=()=>{const all=[...S,...SM,...A].map(s=>s.strategy);const anyClosed=all.some(k=>!openK.has(k));all.forEach(k=>anyClosed?openK.add(k):openK.delete(k));$('#xall').textContent=anyClosed?'Collapse all':'Expand all';draw()};
   seg($('#seg'),typeOpts(counts),curType,v=>{curType=v;store.set('edge_type',v);draw()});fltSeg();$('#q').oninput=draw;$('#csort').onchange=e=>{cardSort=e.target.value;store.set('edge_cardsort',cardSort);draw()};draw();wireJump(draw);
+}
+/* ---------- 23 Dec 2026 (user): investment research -- mainboard IPOs, NCDs, mutual funds. Ratings and their rules come from _analyst/investresearch/score.py ---------- */
+let rsCat=store.get('edge_rs_cat')||'index',rsAll=false,RS=null;
+const rsOpen=new Set();
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const rsD=(d,y)=>d?`${Number(d.slice(8,10))} ${MON[Number(d.slice(5,7))-1]}${y?' '+d.slice(0,4):''}`:'–';
+const rsAt=t=>t?`${rsD(t)}, ${t.slice(11,16)} IST`:'not yet';
+const rsN=(x,d=1)=>x==null||isNaN(x)?'–':new Intl.NumberFormat('en-IN',{maximumFractionDigits:d}).format(x);
+const rsP=(x,d=1)=>x==null||isNaN(x)?'–':(x>0?'+':x<0?'−':'')+Math.abs(x).toFixed(d)+'%';
+const rsPill=(r,pre)=>`<span class="pill ${({Strong:'good',Average:'warn',Weak:'bad'})[r]||''}">${pre?pre+': ':''}${esc(r)}</span>`;
+const rsLink=(u,t)=>/^https:\/\//.test(u||'')?`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t}</a>`:'';
+const rsX=x=>x==null?'–':rsN(x,x<10?2:1)+'x';
+const rsOld=(t,h)=>t&&(Date.now()-new Date(t).getTime())/36e5>h;
+const rsStamp=(t,h)=>`<span class="${rsOld(t,h)?'warn':'muted'}">Updated ${rsAt(t)}${rsOld(t,h)?' · overdue':''}</span>`;
+function rsIpoCard(r){const s=r.sub||{},live=r.st==='open',id='i-'+r.n;
+  const when=live?`Closes ${rsD(r.close)}`:r.st==='upcoming'?`Opens ${rsD(r.open)}, closes ${rsD(r.close)}`:`Closed ${rsD(r.close)}, lists ${rsD(r.list)}`;
+  const subs=[['Big funds',s.qib],['Wealthy investors',s.nii],['Retail',s.retail]].filter(x=>x[1]!=null);
+  const bc={};r.brokers.forEach(b=>bc[b.r]=(bc[b.r]||0)+1);
+  return `<article class="card pad rsc"><header><b>${esc(r.n)}</b><span class="pill ${live?'accent':''}">${live?'Open now':r.st==='upcoming'?'Upcoming':'Awaiting listing'}</span></header><div class="rsw">${when}</div>
+  <div class="rsr"><div><span>Listing day</span>${rsPill(r.ls)}</div><div><span>Business check</span>${rsPill(r.lt)}<small>${r.ok} of ${r.known} passed</small></div></div>
+  <dl class="rsk"><div><dt>Price</dt><dd>₹${rsN(r.lo)}–${rsN(r.hi)}</dd></div><div><dt>Minimum</dt><dd>${rs(r.min)}</dd></div><div><dt>Issue size</dt><dd>₹${rsN(r.size,0)} Cr</dd></div><div><dt>Demand</dt><dd>${rsX(s.total)}</dd></div></dl>
+  ${subs.length?`<div class="rsb">${subs.map(x=>`<span>${x[0]} <b>${rsX(x[1])}</b></span>`).join('')}</div>`:''}
+  <p class="rsm"><b>Watch:</b> ${esc(r.risk)}</p>
+  <details data-rs="${esc(id)}" ${rsOpen.has(id)?'open':''}><summary>All checks and opinions</summary>
+   <ul class="rsl">${r.checks.map(c=>`<li><span class="pill ${c[1]==null?'':c[1]?'good':'bad'}">${c[1]==null?'No data':c[1]?'Pass':'Fail'}</span><div>${esc(c[0])}${c[2]?`<small>${esc(c[2])}</small>`:''}</div></li>`).join('')}</ul>
+   ${r.uses.length?`<h4>Where the money goes</h4><ul class="rsu">${r.uses.map(u=>`<li>${esc(u.use)}${u.amount_cr!=null?` <b>₹${rsN(u.amount_cr,0)} Cr</b>`:''}</li>`).join('')}</ul>`:''}
+   <h4>Broker opinions</h4>${r.brokers.length?`<p class="rsn">${Object.entries(bc).map(e=>`${esc(e[0])} <b>${e[1]}</b>`).join(' · ')}</p><ul class="rsu">${r.brokers.map(b=>`<li>${rsLink(b.u,esc(b.f))||esc(b.f)}: ${esc(b.r)}</li>`).join('')}</ul>`:'<p class="rsn">None published yet.</p>'}
+   <p class="rsn">${[rsLink(r.url,'Issue page'),rsLink(r.rhp,'Prospectus')].filter(Boolean).join(' · ')}${s.total!=null&&r.sub_at?` · demand ${esc(String(r.sub_at).replace(/^As on /,'as on ').replace(/:00 IST$/,' IST'))}`:''}</p></details></article>`}
+function rsMf(){const M=RS.mf,c=M.cats.find(x=>x.id===rsCat)||M.cats[0],ix=c.id==='index',debt=['short_duration','corporate_bond','liquid'].includes(c.id),F=rsAll?c.funds:c.funds.slice(0,10),bt=c.funds.some(f=>f.beat!=null)&&!ix;
+  const NM={nifty50:'Nifty 50',next50:'Nifty Next 50',midcap150:'Midcap 150',smallcap250:'Smallcap 250'};
+  const line=ix?'Ranked by the smallest gap to the index they copy, among funds copying the same index. A smaller gap means lower cost to you.'
+    :c.beat_n?`<b>${c.beat} of ${c.beat_n}</b> rated funds beat their market index in more than half of all 3-year periods. Index funds over the last 5 years: ${Object.entries(M.idx5).map(e=>`${NM[e[0]]||esc(e[0])} <b>${rsP(e[1])}</b>`).join(', ')} a year.`:'No fair market index for this category, so funds are only compared with each other.';
+  return `<div class="tools"><select id="rsc" aria-label="Fund category">${M.cats.map(x=>`<option value="${x.id}" ${x.id===c.id?'selected':''}>${esc(x.n)} · ${x.funds.length} funds</option>`).join('')}</select></div>
+  <p class="note" style="margin:0 0 10px">${line}</p>
+  <div class="tw"><table><thead><tr><th class="l">Fund</th><th class="l">Rating</th><th>Score</th><th>1 year</th><th>3 years</th><th>5 years</th><th>10 years</th>${ix?'<th>Gap to index, 3 y</th>':debt?'<th>Ups and downs</th>':(bt?'<th>Beat index</th>':'<th>Typical 3 y</th>')+'<th>Worst fall, 5 y</th>'}</tr></thead><tbody>
+  ${F.map(f=>`<tr><td class="l rsf"><b>${esc(f.n)}</b>${ix&&f.idx?`<small>${NM[f.idx]||esc(f.idx)}</small>`:''}</td><td class="l">${rsPill(f.r)}</td><td>${f.s??'–'}</td><td class="${tone(f.y1)}">${rsP(f.y1)}</td><td class="${tone(f.y3)}">${rsP(f.y3)}</td><td class="${tone(f.y5)}">${rsP(f.y5)}</td><td class="${tone(f.y10)}">${rsP(f.y10)}</td>${ix?`<td>${rsP(f.td,2)}</td>`:debt?`<td>${f.sd==null?'–':f.sd.toFixed(2)+'%'}</td>`:`<td>${bt?(f.beat==null?'–':Math.round(f.beat)+'%'):rsP(f.med)}</td><td class="bad">${rsP(f.dd)}</td>`}</tr>`).join('')}</tbody></table></div>
+  ${c.funds.length>10?`<p style="margin:10px 0 0"><button class="btn rsbtn" id="rsall">${rsAll?'Show the top 10 only':`Show all ${c.funds.length} funds`}</button></p>`:''}
+  <p class="note">Returns are per year, direct plans, growth option. “Not rated” means under ${c.needs} of record${ix?', or fewer than 4 funds copying that index':''}. Falls use month-end prices, so the real worst fall was deeper. Funds that closed are missing from the list, which makes every category look a little better than it was. Yearly cost, fund size and manager are not available from our sources yet: check the yearly cost before choosing.</p>`}
+function renderResearch(V){RS=V;const I=V.ipo,N=V.ncd,act=I.rows.filter(r=>r.st!=='closed'),wait=I.rows.filter(r=>r.st==='closed'),on=N.rows.filter(r=>r.st!=='closed'),off=N.rows.filter(r=>r.st==='closed');
+  asofTxt=rsAt(V.updated);
+  const g=(N.gsec||[]).find(x=>/2036/.test(x.maturity_year))||(N.gsec||[]).slice(-1)[0]||{},fd=N.fd||{};
+  const nc=r=>`<article class="card pad rsc"><header><b>${esc(r.n)}</b><span class="pill accent">${r.st==='open'?'Open now':'Upcoming'}</span></header><div class="rsw">${r.st==='open'?`Closes ${rsD(r.close)}`:`Opens ${rsD(r.open)}`}</div>
+   <div class="rsr"><div><span>Safety</span>${rsPill(r.r)}</div><div><span>Credit rating</span><b>${esc(r.rate.join(', ')||'none')}</b></div></div>
+   <dl class="rsk"><div><dt>Yield a year</dt><dd>${esc((r.yld||'–').replace(' - ','–'))}%</dd></div><div><dt>Minimum</dt><dd>${rs(r.min)}</dd></div><div><dt>Issue size</dt><dd>₹${rsN(r.size,0)} Cr</dd></div><div><dt>Demand</dt><dd>${rsX(r.sub&&r.sub.Total)}</dd></div></dl>
+   <p class="rsm"><b>Watch:</b> ${esc(r.risk)}</p><ul class="rsu">${r.why.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>
+   <details data-rs="n-${esc(r.n)}" ${rsOpen.has('n-'+r.n)?'open':''}><summary>All ${r.series.length} options</summary><table class="dt"><thead><tr><th class="l">Period</th><th class="l">Pays</th><th>Rate</th><th>Yield</th></tr></thead><tbody>${r.series.map(s=>`<tr><td class="l">${esc(s.t)}</td><td class="l">${esc(s.p)}</td><td>${s.c?s.c+'%':'–'}</td><td>${s.y?s.y+'%':'–'}</td></tr>`).join('')}</tbody></table></details>
+   <p class="rsn">${rsLink(r.url,'Issue page')}</p></article>`;
+  $('#main').innerHTML=`${jumpBar([{id:'ipo',label:'IPOs',color:'var(--accent)',n:act.length},{id:'ncd',label:'NCDs',color:'var(--t-swing)',n:on.length},{id:'mf',label:'Mutual funds',color:'var(--t-both)',n:V.mf.cats.reduce((a,c)=>a+c.funds.length,0)},{id:'how',label:'How ratings work',color:'var(--faint)',n:''}])}
+  <section class="rs"><p class="rsi">Research ratings from public data, not advice made for you. Each rating shows its reasons and its main risk.</p>
+  <div id="sec-ipo" class="anchor"></div><h2>Mainboard IPOs <span class="aside">${rsStamp(I.at,30)}${I.live&&I.live>I.at?` · demand ${rsAt(I.live)}`:''}</span></h2>
+  ${act.length?`<div class="rsg">${act.map(rsIpoCard).join('')}</div>`:'<div class="card empty">No mainboard IPO is open or announced.</div>'}
+  ${wait.length?`<h3 class="sub3">Closed, waiting to list <span class="aside">${wait.length}</span></h3><div class="rsg">${wait.map(rsIpoCard).join('')}</div>`:''}
+  <h3 class="sub3">What demand meant for the last ${I.ev.reduce((a,e)=>a+e.n,0)} IPOs <span class="aside">middle result of each group</span></h3>
+  <div class="tw"><table><thead><tr><th class="l">Total demand at close</th><th class="l">Rating</th><th>IPOs</th><th>Opened higher</th><th>Gain at open</th><th>Return so far</th></tr></thead><tbody>${I.ev.map(e=>`<tr><td class="l">${esc(e.b)}</td><td class="l">${rsPill(e.r)}</td><td>${e.n}</td><td>${e.up} of ${e.n}</td><td class="${tone(e.open)}">${rsP(e.open)}</td><td class="${tone(e.now)}">${rsP(e.now)}</td></tr>`).join('')}</tbody></table></div>
+  <p class="note">The listing-day rating needs the final demand figure, so it says “Too early” until bidding closes. The business check has <b>not</b> predicted returns so far: ${I.lte.map(e=>`${e.r} ${rsP(e.now)} (${e.n})`).join(', ')}. Use it to spot weak points, not to expect a gain. Broker opinions are nearly always “Apply” and did not separate good listings from bad ones, so they do not count in the rating.</p>
+  <details class="rsd" data-rs="past" ${rsOpen.has('past')?'open':''}><summary>All ${I.past.length} recent listings</summary><div class="tw"><table><thead><tr><th class="l">Company</th><th>Listed</th><th>Demand</th><th class="l">Listing day</th><th class="l">Business check</th><th>Open</th><th>First day</th><th>So far</th></tr></thead><tbody>${I.past.map(r=>`<tr><td class="l rsf"><b>${rsLink(r.url,esc(r.n))||esc(r.n)}</b></td><td>${rsD(r.date)}</td><td>${rsX(r.sub)}</td><td class="l">${rsPill(r.ls)}</td><td class="l">${rsPill(r.lt)}</td><td class="${tone(r.open)}">${rsP(r.open)}</td><td class="${tone(r.day)}">${rsP(r.day)}</td><td class="${tone(r.now)}">${rsP(r.now)}</td></tr>`).join('')}</tbody></table></div></details>
+  <div id="sec-ncd" class="anchor"></div><h2>NCDs <span class="aside">${rsStamp(N.at,30)}</span></h2>
+  <div class="tiles">${tile('Government bond, 10 years',g.yield_pct?g.yield_pct.toFixed(2)+'%':'–','no default risk')}${tile('Bank deposit, over 1 year',fd.low?`${fd.low}–${fd.high}%`:'–','major banks, per RBI')}${tile('Open now',on.length,on.length?'details below':'nothing to apply for')}</div>
+  ${on.length?`<div class="rsg" style="margin-top:12px">${on.map(nc).join('')}</div>`:''}
+  <h3 class="sub3">Closed in the last 90 days</h3><div class="tw"><table><thead><tr><th class="l">Issuer</th><th class="l">Safety</th><th class="l">Credit rating</th><th>Yield a year</th><th>Closed</th><th class="l">Watch</th></tr></thead><tbody>${off.map(r=>`<tr><td class="l rsf"><b>${rsLink(r.url,esc(r.n))||esc(r.n)}</b></td><td class="l">${rsPill(r.r)}</td><td class="l rsf">${esc(r.rate.join(', '))}</td><td>${esc((r.yld||'–').replace(' - ','–'))}%</td><td>${rsD(r.close)}</td><td class="l rsf">${esc(r.risk)}</td></tr>`).join('')}</tbody></table></div>
+  <p class="note">A higher yield pays you for a higher chance of loss. Within 3 years, Crisil saw no AAA issuer default, 0.3% of AA, 0.7% of A, 2.5% of BBB and 10% of BB (2014 to 2024). Bad loans and capital strength of the issuer are not in our sources; read them in the prospectus.</p>
+  <div id="sec-mf" class="anchor"></div><h2>Mutual funds <span class="aside">${rsStamp(V.mf.at,40)} · prices of ${rsD(V.mf.nav)}</span></h2><div id="rsmf">${rsMf()}</div>
+  <div id="sec-how" class="anchor"></div><h2>How ratings work</h2><div class="card pad"><ul class="rsh">
+   <li><b>IPO, listing day.</b> Final total demand: 50 times or more is Strong, 3 to 50 is Average, under 3 is Weak. These limits come from the recent IPOs in the table above and are measured again on every update.</li>
+   <li><b>IPO, business check.</b> Up to 9 checks on sales, profit, returns, debt, cash, price and where the money goes. Three quarters passed is Strong, under 45% is Weak. A company with a loss year or no yearly cash coming in is never Strong.</li>
+   <li><b>NCD, safety.</b> The lowest credit rating decides: AAA and AA are Strong, A is Average, BBB or lower is Weak. No security or falling profit lowers it one step. A high yield never raises it.</li>
+   <li><b>Mutual funds.</b> Ranked only against the same category: 35% how often it beat the index over 3-year periods, 25% the 5-year return, 15% the 3-year return, 25% how it held up in falls. The top quarter is Strong. Good past returns often do not repeat, so treat this as a shortlist.</li>
+   <li><b>Updates.</b> IPO and NCD demand every 30 minutes on weekdays from 10:00 to 19:30 IST, all IPO and NCD details twice a day, fund prices every morning, fund details monthly.</li></ul>
+   <p class="note">Sources: NSE, AMFI, RBI, Chittorgarh and company prospectuses.</p></div></section>`;
+  const wire=()=>{$('#rsc').onchange=e=>{rsCat=e.target.value;rsAll=false;store.set('edge_rs_cat',rsCat);$('#rsmf').innerHTML=rsMf();wire()};const b=$('#rsall');if(b)b.onclick=()=>{rsAll=!rsAll;$('#rsmf').innerHTML=rsMf();wire()}};wire();
+  $('#main').querySelectorAll('[data-rs]').forEach(d=>d.addEventListener('toggle',()=>d.open?rsOpen.add(d.dataset.rs):rsOpen.delete(d.dataset.rs)));
 }
 return {boot};
 })();
