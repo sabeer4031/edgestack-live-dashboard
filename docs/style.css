@@ -309,3 +309,12 @@ table.nw a{color:var(--accent);font-weight:600;text-decoration:none}
 .sgh{margin-top:10px;padding:8px 10px;border-radius:8px;background:var(--surface2);font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;gap:1px 12px}.sgh span:first-child{flex-basis:100%}.sgh b{font-family:var(--mono);font-weight:600;color:var(--ink)}.sgh b.good{color:var(--good)}.sgh b.bad{color:var(--bad)}
 .sg td small{display:block;font:450 11.5px var(--sans);color:var(--muted)}.sg .sgd{font-variant-numeric:tabular-nums}.sg .sgn b{font-weight:600}
 @media (max-width:640px){.sg .sgn{white-space:normal;min-width:150px}.sgg{grid-template-columns:1fr 1fr}}
+
+/* 23 Dec 2026: graduation section */
+.grc{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px 22px}
+.grk{display:grid;grid-template-columns:78px 1fr;gap:8px;align-items:start;padding:4px 0;font-size:13px}.grk .pill{justify-self:start}.grk b{font-weight:600}.grk small{display:block;color:var(--muted);font-size:12px;line-height:1.4}
+.grh td,.grh th{padding:5px 7px;font-size:12px}.grt .sname{white-space:normal;min-width:170px;overflow-wrap:anywhere}
+.grt td,.grt th{padding-left:8px;padding-right:8px}.grt .prog{width:40px}.grt .det .dwrap{font-family:var(--sans);text-align:left;position:sticky;left:0;max-width:min(100%,calc(100vw - 36px))}.grt .sname{max-width:260px}
+@media (max-width:640px){.grt .sname{min-width:0;width:150px;font-size:12px;gap:4px}.grt tr.row>td.l{min-width:166px;max-width:166px}}
+.grg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:12px}.grh3{font-size:13px;font-weight:650;margin:16px 0 8px}.grh3 span{font-weight:450;color:var(--muted);font-size:12px;margin-left:6px}
+.grn header b{overflow-wrap:anywhere}.grn .pill{white-space:nowrap}.grp{font-size:12.5px;color:var(--muted);margin-top:8px}.grn ul{list-style:none;margin:10px 0 0;padding:0;font-size:13px;line-height:1.45}.grn li{padding:4px 0}.grn .sgh{margin-top:auto}.grn ul+.sgh{margin-top:10px}
