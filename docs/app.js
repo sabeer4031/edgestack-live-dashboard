@@ -484,7 +484,7 @@ function renderOverall(O){
   if(curType!=='all'&&!counts[curType])curType='all';
   const groups=TYPES.map(t=>{const rows=secRows(t.id);return {t,rows,wait:secWait(t.id).length,net:rows.reduce((a,s)=>a+s.net,0),cap:rows.reduce((a,s)=>a+(s.capital||0),0),pos:rows.reduce((a,s)=>a+s.positions,0)}}).filter(g=>g.rows.length||g.wait);
   const NP=SA.filter(isGrad).sort((a,b)=>String(b.grad_on||'').localeCompare(String(a.grad_on||''))||b.net-a.net),NEWG=NP.filter(s=>isNew(s.grad_on)).length;
-  const jump=[{id:'passed',label:'Graduated',color:'var(--good)',n:NP.length},...groups.map(g=>({id:g.t.id,label:g.t.label,color:g.t.color,n:g.rows.length+g.wait})),{id:'mcx',label:'MCX',color:MCXC,n:SM.length},...(O.screener?[{id:'screens',label:'Screener screens',color:'var(--t-out,#64748B)',n:(O.screener.screens||[]).length}]:[]),{id:'trades',label:'All trades',color:'var(--accent)',n:''}];
+  const jump=[{id:'passed',label:'Graduated',color:'var(--good)',n:NP.length},...groups.map(g=>({id:g.t.id,label:g.t.label,color:g.t.color,n:g.rows.length+g.wait})),{id:'mcx',label:'MCX',color:MCXC,n:SM.length},...(O.screener?[{id:'screens',label:'Screener screens',color:'var(--t-out,#64748B)',n:(O.screener.screens||[]).length}]:[]),...(O.stockgro?[{id:'stockgro',label:'StockGro calls',color:'var(--t-out,#64748B)',n:(O.stockgro.calls||[]).length}]:[]),{id:'trades',label:'All trades',color:'var(--accent)',n:''}];
   $('#main').innerHTML=`<div id="idxs">${idxStrip()}</div>${jumpBar(jump)}
   <div class="hero"><div><div class="lbl">Net P&amp;L since the forward tests began</div><div class="big ${tone(O.net)}">${rs(O.net,1)}</div><div class="muted" style="margin-top:4px">${NF.format(pos)} closed positions over ${O.days} sessions · after brokerage, STT and all charges · NSE + MCX combined</div>${mktLine(TN.net,TM.net)}</div>
    <div class="side"><div><span class="lbl">Gross</span><b class="${tone(O.gross)}">${rs(O.gross,1)}</b></div><div><span class="lbl">Charges</span><b>${rs(O.costs)}</b></div><div><span class="lbl">Open, unrealised</span><b class="${tone(O.unreal)}">${O.unreal?rs(O.unreal,1):'–'}</b></div></div></div>
@@ -504,6 +504,7 @@ function renderOverall(O){
   ${totLine(TM,'MCX')}
   <div id="msec"></div>
   ${screenSection(O.screener)}
+  ${stockgroSection(O.stockgro)}
   <div id="sec-trades" class="anchor"></div>
   <h2>All trades <span class="aside">every closed paper trade, filter and download</span></h2><div id="trbox"><a class="ibtn wide" href="trades.html" style="text-decoration:none">Open the All trades page →</a> <button class="ibtn wide" id="trload">Or load it here</button></div>
   <p class="note">${esc(O.note||'')} Positions = closed positions (a strategy that adds lots counts one position, so the All trades table, which lists every lot / leg, can have more rows); win rate and profit factor are computed from the exact winning and losing sums. Return on capital = net P&amp;L ÷ the strategy’s capital need (margin estimate plus cushion). With a few sessions these numbers are small samples: they show execution and costs, not a ranking to trade on.</p>`;
@@ -553,6 +554,13 @@ function renderOverall(O){
 }
 
 /* 11 Dec 2026 (user): screener.in public screens as PAPER portfolios (state/screener_forward.json via push_overall payload.screener). Own section, never in any total above. */
+function stockgroSection(X){if(!X)return '';
+  const pc=x=>x==null?'–':(x>0?'+':'')+Number(x).toFixed(2)+'%',rp=x=>x==null?'–':rs(x,1);
+  const sum=k=>`<div class="tw"><table><thead><tr><th class="l">${k==='option'?'Options analyst':'Stock analyst'}</th><th>Calls</th><th>Scored</th><th>Winners</th><th>Still open</th><th>Average per call</th>${k==='option'?'<th>P&amp;L, 1 lot</th>':''}</tr></thead><tbody>${X.by.filter(r=>r.kind===k).map(r=>`<tr><td class="l">${esc(r.analyst)}</td><td>${r.calls}</td><td>${r.scored}</td><td>${r.wins}</td><td>${r.open}</td><td class="${tone(r.avg)}">${pc(r.avg)}</td>${k==='option'?`<td class="${tone(r.rs)}">${rp(r.rs)}</td>`:''}</tr>`).join('')}</tbody></table></div>`;
+  const list=k=>{const g=X.calls.filter(r=>r.kind===k);return `<details style="margin:8px 0"><summary><b>${k==='option'?'Every option call':'Every stock call'}</b> (${g.length})</summary><div class="tw"><table><thead><tr><th class="l">Posted (IST)</th><th class="l">Analyst</th><th class="l">Call</th><th>Entry</th><th>Stop</th><th>Target</th><th class="l">Result</th><th>Net %</th>${k==='option'?'<th>1 lot</th>':''}</tr></thead><tbody>${g.map(r=>`<tr><td class="l">${esc(r.posted)}</td><td class="l">${esc(r.analyst)}</td><td class="l">${esc(r.side)} ${esc(r.name)}</td><td>${esc(r.entry)}</td><td>${esc(r.stop)}</td><td>${esc(r.target)}</td><td class="l">${esc(r.status)}</td><td class="${tone(r.pct)}">${pc(r.pct)}</td>${k==='option'?`<td class="${tone(r.rs)}">${rp(r.rs)}</td>`:''}</tr>`).join('')}</tbody></table></div></details>`};
+  return `<div id="sec-stockgro" class="anchor"></div><h2>StockGro analyst calls (paper) <span class="aside">top 5 options and top 5 stocks · not in any total on this page</span></h2>
+  <p class="muted">Calls posted since ${esc(X.since)}. Paper only: no orders, no money. A call counts when our price data shows the posted entry was touched; results are net of an assumed cost. Last call pull ${esc(X.last_pull)}, last scoring ${esc(X.scored_at)} (Mac time, scored nightly at 22:00). "Not scored yet" means our price data has not reached that call. Open results are marked at the last price.</p>
+  ${sum('option')}${list('option')}${sum('stock')}${list('stock')}`}
 function screenSection(X){if(!X||!(X.screens||[]).length)return '';const B=X.bench||{},bn={MONIFTY500:'Nifty 500 ETF',MOSMALL250:'Smallcap 250 ETF'};
   const sg=x=>x==null?'–':(x>0?'+':'')+Number(x).toFixed(2)+'%';
   /* 14 Dec 2026 (user): 17 screens hold screener.in's OWN picks read from the site (source 'screener_site'); BSE-only names we cannot price are dropped and counted */
