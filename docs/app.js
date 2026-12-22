@@ -562,7 +562,7 @@ let grF='near',grQ='',grN=25,GR=null;const grOpen=new Set();
 const GRG=[['bt','Backtest'],['ret','Returns'],['luck','Not luck'],['paper','Paper']];
 const grLeft=x=>{const d=x.need-x.pdays,L=[];x.bad.forEach(k=>{const c=x.checks.find(z=>z.k===k);L.push(`<li><span class="pill bad">Failing</span> <b>${esc(k)}</b>: ${esc(c.v)}, needs ${esc(c.need)}</li>`)});
   if(d>0)L.push(`<li><span class="pill accent">Waiting</span> <b>${d} more paper day${d===1?'':'s'}</b>${x.weeks!=null?`, about ${x.weeks<1.5?'1 week':Math.round(x.weeks)+' weeks'} at its usual pace`:''}</li>`);
-  x.untested.filter(k=>!/^Paper/.test(k)).forEach(k=>L.push(`<li><span class="pill warn">To test</span> <b>${esc(k)}</b></li>`));
+  x.untested.filter(k=>!/^Paper/.test(k)).forEach(k=>{const v=x.checks.find(z=>z.k===k).v;L.push(`<li><span class="pill warn">${/^tried/.test(v)?'Unclear':'To test'}</span> <b>${esc(k)}</b>${/^tried/.test(v)?': '+esc(v):''}</li>`)});
   x.untested.filter(k=>/^Paper/.test(k)).forEach(k=>L.push(`<li><span class="pill accent">Waiting</span> ${esc(k)}: ${esc(x.checks.find(z=>z.k===k).v)}</li>`));return L.join('')};
 function nearList(R,n){const card=x=>`<article class="sgc grn"><header><b>${esc(dn(x.s))}</b><span class="pill">${x.passed} of ${x.checks.length} passed</span></header><div class="grp"><span class="prog"><i style="width:${Math.min(100,100*x.pdays/x.need)}%"></i></span>${x.pdays} of ${x.need} paper days</div>
     <ul>${grLeft(x)}</ul><div class="sgh"><span>Backtest</span><span><b class="${tone(x.m.roc)}">${pct(x.m.roc)}</b> a year</span><span>PF <b>${x.m.pf.toFixed(2)}</b></span><span>worst fall <b>${rs(x.m.dd)}</b></span></div></article>`;
