@@ -9,9 +9,16 @@
 <style>/* 10 Dec 2026: index strip */
 .idx{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:baseline;padding:10px 14px;margin:0 0 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .ix{display:flex;gap:8px;align-items:baseline;min-width:0}.ixn{font-size:12px;letter-spacing:.04em;color:var(--muted)}.ix b{font-size:16px}.ix .num{font-variant-numeric:tabular-nums}
-.ixt{margin-left:auto;font-size:12px}@media(max-width:520px){.ixt{margin-left:0;width:100%}}</style>
+.ixt{margin-left:auto;font-size:12px}@media(max-width:520px){.ixt{margin-left:0;width:100%}}
+/* 23 Dec 2026: ledger, jump links */
+.jl{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}.jl a{font-size:12.5px;padding:5px 11px;border:1px solid var(--line);border-radius:99px;background:var(--surface);color:var(--ink)}
+#main>section{scroll-margin-top:calc(var(--hh,60px) + var(--ih,0px) + 12px)}
+.lgb{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}.lgb select,.lgb button{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:9px;padding:8px 13px;font:550 13px var(--sans)}.lgb button.p{background:var(--accent);border-color:var(--accent);color:var(--surface)}
+.lg td{vertical-align:top}.lg td.d{white-space:normal;min-width:270px;line-height:1.45}.lg td.d b{display:block;font-weight:600}.lg td.d small{color:var(--muted)}
+@media(max-width:640px){.lg td.d{min-width:220px}}
+@media print{body.pl .top,body.pl #idxs,body.pl .jl,body.pl .lgb,body.pl #main>*:not(#ledger){display:none!important}body.pl .tw{overflow:visible;max-height:none;box-shadow:none}body.pl .lg{font-size:10px}body.pl .lg th{position:static}}</style>
 </head>
 <body>
-<script src="intraday.js?v=20261223c"></script>
+<script src="intraday.js?v=20261223d"></script>
 </body>
 </html>
