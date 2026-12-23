@@ -818,6 +818,7 @@ function rsIpoCard(r){const s=r.sub||{},live=r.st==='open',id='i-'+r.n;
   <div class="rsr"><div><span>Listing day</span>${rsPill(r.ls)}</div><div><span>Business check</span>${rsPill(r.lt)}<small>${r.ok} of ${r.known} passed</small></div></div>
   <dl class="rsk"><div><dt>Price</dt><dd>₹${rsN(r.lo)}–${rsN(r.hi)}</dd></div><div><dt>Minimum</dt><dd>${rs(r.min)}</dd></div><div><dt>Issue size</dt><dd>₹${rsN(r.size,0)} Cr</dd></div><div><dt>Demand</dt><dd>${rsX(s.total)}</dd></div></dl>
   ${subs.length?`<div class="rsb">${subs.map(x=>`<span>${x[0]} <b>${rsX(x[1])}</b></span>`).join('')}</div>`:''}
+  ${r.gmp?`<p class="rsn">Grey-market premium (unofficial): ${r.gmp.p==null?'none quoted':`<b>${rsP(r.gmp.p)}</b> over the issue price`}${r.gmp.u?' · '+esc(r.gmp.u):''} · ${rsLink(r.gmp.url,'source')}<br><small>Information only, not used in the ratings.</small></p>`:''}
   <p class="rsm"><b>Watch:</b> ${esc(r.risk)}</p>
   <details data-rs="${esc(id)}" ${rsOpen.has(id)?'open':''}><summary>All checks and opinions</summary>
    <ul class="rsl">${r.checks.map(c=>`<li><span class="pill ${c[1]==null?'':c[1]?'good':'bad'}">${c[1]==null?'No data':c[1]?'Pass':'Fail'}</span><div>${esc(c[0])}${c[2]?`<small>${esc(c[2])}</small>`:''}</div></li>`).join('')}</ul>
