@@ -113,10 +113,9 @@ function tradeBlock(){
   <div class="tw"><table><thead><tr>${th}</tr></thead><tbody>${rows||'<tr><td colspan="10" class="l">No trades yet.</td></tr>'}</tbody></table></div><p class="note">Tap a row to see that trade's charges head by head.</p>`;
 }
 function chargeBlock(){
-  const H=P.charge_heads,tot=Object.values(H).reduce((a,b)=>a+b,0),o=P.other_charges_on_notes||{},ot=Object.values(o).reduce((a,b)=>a+b,0);
+  const H=P.charge_heads,tot=Object.values(H).reduce((a,b)=>a+b,0);
   return `<div class="tw"><table><thead><tr><th class="l">Charge</th><th>Amount</th></tr></thead><tbody>${Object.keys(HEAD).filter(k=>H[k]!=null).map(k=>`<tr><td class="l">${HEAD[k]}</td><td>${rs2(H[k])}</td></tr>`).join('')}</tbody>
-  <tfoot><tr class="tot"><td class="l">Total charged to the strategy trades</td><td>${rs2(tot)}</td></tr></tfoot></table></div>
-  ${ot?`<p class="note">Also on the contract notes: ${rs2(ot)} of charges belong to the account's other trades (not these strategies). They are not deducted here.</p>`:''}`;
+  <tfoot><tr class="tot"><td class="l">Total charged to the strategy trades</td><td>${rs2(tot)}</td></tr></tfoot></table></div>`;
 }
 function notesBlock(){
   return `<ul class="note" style="padding-left:18px"><li>Capital ${rs(P.head.capital)}: ${P.partners.map(p=>`${esc(p.name)} ${rs(p.capital)}`).join(', ')}. Profit and loss are split ${P.partners.map(p=>(p.share*100).toFixed(0)).join(' / ')} after charges. The ledger starts on ${fd(P.head.start)}; trades before that date are not counted.</li>
