@@ -198,9 +198,9 @@ function openBlock(){
 }
 /* 30 Dec 2026 (user): funds used and not used */
 function fundTiles(){const f=P.head.funds;if(!f)return '';const b=P.head.balance,sh=x=>b?` · ${(x/b*100).toFixed(1)} % of the balance`:'';
-  if(f.used==null)return tile('Funds used','–','margin is being read; try again in a few minutes');
-  const w=[f.margin?`margin ${rs(f.margin)}`:'',f.premium?`premium paid ${rs(f.premium)}`:''].filter(Boolean).join(' + ')||'no open position';
-  return tile('Funds used',rs(f.used),w+(f.used?sh(f.used):''))+tile('Funds not used',rs(f.unused),'account balance − funds used'+sh(f.unused))}
+  if(f.used==null)return tile('Fyers margin utilised','–','not read yet; try again in a few minutes');
+  const w=[f.margin?`as shown by Fyers, ${fd(f.at.slice(0,10))} ${f.at.slice(11)} IST`:'',f.premium?`premium paid ${rs(f.premium)}`:''].filter(Boolean).join(' + ')||'no open position';
+  return tile(f.margin?'Fyers margin utilised':'Funds used',rs(f.used),w+(f.used?sh(f.used):''))+tile('Funds not used',rs(f.unused),'account balance − margin utilised'+sh(f.unused))}
 function monthBlock(){
   const M={};P.days.forEach(d=>{const k=d.date.slice(0,7);const m=M[k]||(M[k]={d:0,t:0,g:0,c:0,n:0});m.d++;m.t+=d.closed;m.g+=d.gross;m.c+=d.charges;m.n+=d.net});
   const R=Object.entries(M);if(!R.length)return '';
