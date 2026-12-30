@@ -83,16 +83,21 @@ const th=(cols,s,grp)=>`<thead><tr>${cols.map(c=>`<th class="sortable ${c[2]||''
 function idxStrip(){const I=(P&&P.indices)||[];if(!I.length)return '';const at=P.indices_asof?String(P.indices_asof).split('T')[1].slice(0,5):'';
   return `<div class="idx" role="list" aria-label="Market indices">${I.map(x=>`<div class="ix" role="listitem"><span class="ixn">${esc(x.name)}</span><b class="num">${NF2.format(x.ltp)}</b><span class="num ${tone(x.chg)}">${x.chg>0?'▲':x.chg<0?'▼':''} ${NF2.format(Math.abs(x.chg))} (${x.chg_pct>0?'+':''}${x.chg_pct.toFixed(2)}%)</span></div>`).join('')}<span class="ixt faint">${at?`as of ${at} IST`:''}${inMarket()?'':' · market closed'}</span></div>`}
 
+const cashOf=k=>P.tabs[k].head.value-P.tabs[k].holdings_total.value;
 function headBlock(T){
   const h=T.head,hv=T.holdings_total.value,cash=h.value-hv;
   const money=tab==='ALL'?'bank transfers after withdrawals + NSE IPO + other-broker buys':tab==='MIP'?'₹3,00,000 start + ₹10,000 a month':tab==='OTHER'?'NSE IPO + other-broker buys':'set aside on 1 Oct 2026';
   const gsub=`incl. ${rs(T.dividends_total)} dividends (calculated)`;
   const xs=(h.xirr_ex_div!=null?`${pc(h.xirr_ex_div)} without dividends`:'')+(h.xirr_short?` · only ${h.days} days: annualised, not reliable yet`:'');
+  /* 30 Dec 2026 (user): money used and not used; same cash figure as in 'Value today' */
+  const inv=T.holdings_total.cost,pot=inv+cash,sp=x=>pot>0?` · ${pc(x/pot*100,false)} of the total`:'';
+  const funds=tab==='OTHER'?tile('Funds used',rs(inv),'cost of the shares held (no cash of its own)'):tile('Funds used',rs(inv),'cost of the shares held now'+sp(inv))+tile('Funds not used',rs(cash),'cash not invested'+sp(cash)+(tab==='ALL'?` · MIP ${rs(cashOf('MIP'))}, CANSLIM ${rs(cashOf('CANSLIM'))}, not assigned ${rs(h.bridge.CASH,1)}`:' (worked out)'));
   let s=`<div class="hero"><div><div class="lbl">Value today</div><div class="big">${rs(h.value)}</div></div>
    <div class="side"><div><span class="lbl">Gain</span><b class="${tone(h.gain)}">${rs(h.gain,1)} <small>${pc(h.gain_pct)}</small></b></div><div><span class="lbl">Today</span><b class="${tone(h.day_chg_rs)}">${rs(h.day_chg_rs,1)} <small>${pc(h.day_chg_pct,true,2)}</small></b></div><div><span class="lbl">Yearly rate</span><b class="${tone(h.xirr)}">${pc(h.xirr)}</b></div></div></div>
    <p class="sub" style="margin-top:-6px"><b>Where we started → where we are now:</b> started ${fd(h.start)} with ${rs(h.first_deposit)} → ${rs(h.money_in)} put in so far → worth <b>${rs(h.value)}</b> today (${rs(h.gain,1)}, ${pc(h.gain_pct)}).${h.start_note?` ${esc(h.start_note)}.`:''}</p>
    <div class="tiles">${tile('Started',fd(h.start),`${NF.format(h.days)} days ago`)}${tile('Money put in',rs(h.money_in),money)}
    ${tile('Value today',rs(h.value),tab==='OTHER'?'shares only (no cash of its own)':`shares ${rs(hv)} + cash ${rs(cash)}${tab==='ALL'?'':' (worked out)'}`)}
+   ${funds}
    ${tile('Gain',`<span class="${tone(h.gain)}">${rs(h.gain,1)}</span>`,`${pc(h.gain_pct)} · ${gsub}`)}
    ${h.unrealised!=null?tile('Unrealised P&L',`<span class="${tone(h.unrealised)}">${rs(h.unrealised,1)}</span>${h.unrealised_pct!=null?` <small class="${tone(h.unrealised)}">${pc(h.unrealised_pct,true)}</small>`:''}`,(h.unrealised_pct!=null?`${pc(h.unrealised_pct,true)} on the cost of shares held · `:'')+'shares still held: value now minus their cost · moves with live prices'):''}
    ${h.realised!=null?tile('Realised P&L',`<span class="${tone(h.realised)}">${rs(h.realised,1)}</span>${h.realised_pct!=null?` <small class="${tone(h.realised)}">${pc(h.realised_pct,true)}</small>`:''}`,(h.realised_pct!=null?`${pc(h.realised_pct,true)} on the cost of shares sold · `:'')+'shares already sold: profit / loss booked (broker view'+(tab==='ALL'||tab==='MIP'?'; the VEDL sale counts as a loss here while its demerged shares sit in unrealised':'')+')'):''}
